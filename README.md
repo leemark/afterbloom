@@ -6,17 +6,21 @@ Afterbloom is a browser instrument and audio visualizer. It composes and synthes
 
 ## Hear a theme come back
 
-Open [Signal in G minor](https://leemark.github.io/afterbloom/#music=Signal-140014-1), choose **Play music** and leave **Journey** on. Press **S** to follow the chords and notes. This 96-second movement makes a good first listen.
+Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1), choose **Play music** and leave **Journey** on. Listen for the seven notes the electric piano plays in the first twelve seconds. Press **S** to follow the chords and notes.
 
 | Time | What to listen and look for |
 | --- | --- |
-| 0:24 | The keys introduce a four-bar melody in Cathedral. |
-| 0:36 | Bass and drums fall away as the scene moves into Abyss. |
-| 0:48 | A snare roll gathers speed in Magnetism. Listen for the brief dip in volume. |
-| 1:00 | The kick and bass land together in Cosmos. |
-| 1:12 | Cathedral returns. The keys repeat the melody, this time with more bells answering it. |
+| 0:00 | The theme begins in E♭ Dorian in Aurora. |
+| 0:12 | A felt piano takes over as the scene moves into Abyss. |
+| 0:48 | A plucked sound cuts through the build in Magnetism. |
+| 1:00 | The beat lands in Cosmos. |
+| 1:12 | The opening melody returns over different chords in Cathedral. |
+| 1:36 | The second movement, Departure, moves to A♭ Mixolydian. |
+| 4:48 | The melody comes home on felt piano. [Jump to Homecoming](https://leemark.github.io/afterbloom/#music=15-Signal-140014-4) to hear it right away. |
 
-Leave it playing for the next movement, or choose **New piece** for a fresh start. To keep a movement, choose **Copy link** or **Export** while it plays.
+To play with the arrangement, press **S** and expand **Shape music**. Try lowering Energy and raising Space. When you hear a melody you like, choose **Keep this phrase**, then **New piece**. The new piece opens with the same notes and rhythm. Use **Copy link** to save a movement or **Export** to take it into your music editor.
+
+[Older links](https://leemark.github.io/afterbloom/#music=Signal-140014-1) still play the Phase 14 instruments. Choose **New piece** during playback to switch to Phase 15.
 
 ## Choose a guide
 
@@ -28,4 +32,4 @@ Leave it playing for the next movement, or choose **New piece** for a fresh star
 
 The app lives in [index.html](index.html). Download the raw file for offline playback, or serve a checkout with `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step.
 
-Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A replay link contains just the mood, seed and movement number.
+Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A Phase 15 replay link includes the mood, seed, movement, slider changes and any kept melody. No audio, local filenames or camera frames are shared.

@@ -4,16 +4,16 @@
 
 Afterbloom turns sound into moving light. It can compose music in your browser, play a track from your device, or listen to a live performance. A camera is optional and lets you shape the visuals with your hands.
 
-[Music and replay](#make-a-piece-and-keep-a-favorite) · [Export](#export-to-a-music-editor) · [Files and mic](#use-your-own-sound) · [Visuals](#direct-the-visuals) · [Hand gestures](#perform-with-your-hands) · [Troubleshooting](#troubleshooting) · [Shortcuts](#keyboard-reference)
+[Music and replay](#make-a-piece-and-keep-a-favorite) · [Shape music](#shape-music) · [Keep a phrase](#keep-a-phrase) · [Export](#export-to-a-music-editor) · [Files and mic](#use-your-own-sound) · [Visuals](#direct-the-visuals) · [Hand gestures](#perform-with-your-hands) · [Troubleshooting](#troubleshooting) · [Shortcuts](#keyboard-reference)
 
 ## Your first minute
 
 1. Choose **Play music**. Leave the two menus on **Journey** and **Fluid** to start.
-2. Open **Signal** beside Pause, or press **S**. Watch the moving line cross four bars of notes. The panel shows the key, chord, passage, elapsed time and movement duration.
+2. Open **Signal** beside Pause, or press **S**. Watch the moving line cross four bars of notes. The panel shows the key, chord, passage, current bar, elapsed time and movement duration.
 3. Press **S** again to close the panel. When you see a world you like, choose **Hold**. The scene keeps responding to the music. Choose **Resume** beside the world name to continue the journey.
 4. Press **H** for an unobstructed view. Tap the scene or press **H** again to bring the controls back.
 
-For a repeatable listening test, open [Signal in G minor](https://leemark.github.io/afterbloom/#music=Signal-140014-1) and choose **Play music**. In Journey, watch the build give way to Cosmos at **1:00** and listen for the chorus returning at **1:12**.
+For a repeatable listening session with the new instruments, open [Signal, movement 1](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) and choose **Play music**. Listen for the opening melody, then leave the music running through movement 4 to hear it come home.
 
 For offline use, download [index.html](../index.html) using GitHub's **Download raw file** button and open the saved file directly in your browser. The instruments, visuals and hand tracker are included. Use the hosted site if the browser restricts device access on local files.
 
@@ -27,31 +27,75 @@ Open the music panel with **S** or the button beside playback. It can appear as 
 | Tide | 66 BPM | About 1:56 | Spacious pads, glassy bells and a slow pulse |
 | Ember | 98 BPM | About 1:18 | Dark synths, syncopated bass and crisp hi-hats |
 
-Each piece unfolds in **32-bar movements**. At the end of one movement, the next begins automatically. Ideas recur with variations. A ↺ beside a passage marks a returning theme.
+Each **32-bar movement** has eight four-bar passages. The note display shows one passage at a time. A ↺ beside a passage marks a returning theme. At the end of each movement the next begins automatically.
+
+A piece follows a repeating four-movement arc. **Prelude** introduces a melody. **Departure** changes its surroundings. **Interlude** leaves more room between phrases. **Homecoming** brings the opening idea back. You might hear an electric piano give way to a felt piano, or a plucked string answer a bell. Listen for chords that linger, a change of key or mode, quiet ghost notes on the drums and moments when the rhythm drops out entirely.
 
 | To do this | Use this control |
 | --- | --- |
 | Take a break without losing your place | **Pause**, then **Resume** in the playback bar |
-| Hear the current movement from its first bar | **Replay** in the music panel |
-| Start fresh in the same mood | **New piece** |
+| Hear the current movement from its first bar, including your edits | **Replay** in the music panel |
+| Start a new arrangement in the same mood | **New piece**. If you kept a phrase, the new arrangement opens with it. |
 | Change tempo and instrumentation | Choose a different mood. This starts a new composition during playback. |
 | Keep or share a movement | Choose **Copy link** while that movement is current. If a link field appears, copy the selected text manually. |
 
-**Save a favorite before switching sources, starting another piece or letting the movement end.** The link includes the mood, a number called a seed that recreates the piece, and the movement number. It opens at the start of that movement and waits for Play. Visual settings and gestures stay local. Export a WAV to preserve the exact sound across future updates.
+**Save a favorite before switching sources, starting another piece or letting the movement end.** A replay link carries the mood, the seed that recreates the piece, the movement number, your starting settings and the changes you made along the way. Opening the link starts at the beginning of that movement and waits for Play. Visual settings and gestures stay local. For an audio recording you can keep across future updates, export a WAV.
 
-For example, if you love the chord change halfway through movement 2, pause, press **S** and choose **Copy link**. Paste the link into your notes. When you open it later, you'll hear movement 2 from the beginning. A bookmarked home page starts a fresh piece.
+Older links, including [the original Signal in G minor](https://leemark.github.io/afterbloom/#music=Signal-140014-1), still play with the Phase 14 instruments. The music panel shows the original controls for these pieces. Choose **Play music**, then **New piece** to use the new instruments and sliders.
+
+### Shape music
+
+Press **S** and expand **Shape music**. Set the sliders before playing, or change them live. Each ranges from **0% to 100%** and starts at **50%** on a fresh visit. **Reset sliders** brings all six back to 50%.
+
+| Slider | Toward 0% | Toward 100% |
+| --- | --- | --- |
+| Energy | A quieter, sparser pulse | More drive and stronger accents |
+| Complexity | Fewer notes and longer chords | Denser phrases and more intricate accompaniment |
+| Warmth | Clear, bright attacks | Rounder tone and tape-like saturation |
+| Unpredictability | Familiar chord and melody choices | More unexpected turns and borrowed chords |
+| Space | A close, intimate sound | Longer echoes and a deeper sense of distance |
+| Memory | More new melodic ideas | More frequent returns to familiar ideas |
+
+Live changes fall on an upcoming bar. Watch for **Changes at bar …** below the sliders. A late change can land at the start of the next movement. The controls for replay, sharing and export may briefly dim while Afterbloom prepares the change. Let the new bar play before saving the performance. When you replay it, the sliders follow the changes you made.
+
+### Keep a phrase
+
+Choose **Keep this phrase** while a four-bar passage you like is on the display. Afterbloom keeps the melody's notes and rhythm. The chords, drum part, sound of the instrument and effects can all change around them. No audio sample is recorded.
+
+- Choose **New piece** to hear the idea open a different arrangement.
+- Switch moods to hear the phrase at a new tempo.
+- Choose **Release phrase** to let the music develop freely again. This is separate from **Reset sliders**.
+
+**Try a quiet opening that grows into a groove**
+
+1. Pick **Tide**. Set Energy to **20%**, Space to **75%** and Memory to **70%**. Start playback if needed.
+2. Wait for a short figure you can hum. Choose **Keep this phrase**, then listen through the next passage.
+3. Choose **Copy link** if you want to revisit that performance. Switch to **Signal** and listen for the same idea at 80 BPM.
+4. Raise Energy to **65%**. Let the new pulse settle for four bars. Turn Space down to **35%** and notice how the melody moves closer.
+5. Choose **Release phrase** and raise Unpredictability to **65%**. Let the harmony wander, then save a link while the movement is still playing.
 
 ### Export to a music editor
 
-Press **S**, check the movement number above the format menu, pick a format and choose **Export**. You get the full movement even if you have heard only the first few bars. Exports are available for generated music.
+Press **S**, check the movement number above the format menu, pick a format and choose **Export**. The export covers the full movement, including the edits in place when you choose Export. You can save all 32 bars even if you have heard only the first few. Exports are available for generated music.
 
 | Format | Contents |
 | --- | --- |
 | Stereo WAV | The finished stereo mix at 44.1 kHz, 16-bit |
 | Multitrack MIDI | Editable notes and tempo. Assign instruments in your editor to hear the parts. |
-| 4 stems + MIDI · ZIP | Four aligned stereo WAV files and the MIDI arrangement. Pads include swells, melody includes keys and bells, and bass and drums each have their own file. |
+| 4 stems + MIDI · ZIP | Four aligned stereo WAV files and the multitrack MIDI arrangement. |
 
-For Ableton Live, set the project tempo to the BPM shown in the panel. Unzip the stems and place all four WAV files on separate audio tracks at **1.1.1**. Leave Warp off for the original timing. To replace a part, mute its stem and assign instruments to the corresponding MIDI tracks. For example, the Melody stem combines the Keys and Bells tracks. If you mute that stem, bring in both MIDI parts to keep the full arrangement.
+The instruments in each movement vary. The ZIP groups them by musical role.
+
+| Stem | Sounds |
+| --- | --- |
+| Pads | Pads, swells, granular clouds, analog strings and any rain, wind or crackle |
+| Melody | Keys, bells, felt piano, electric piano and plucked resonator |
+| Bass | Bass line |
+| Drums | Kick, snare and hi-hats with tape saturation |
+
+Environmental sounds appear in the stereo mix and the Pads WAV. They have no MIDI notes. Use the WAVs to keep the instrument sounds and effects. Use MIDI to play the parts with your own instruments.
+
+For Ableton Live, set the project tempo to the BPM shown in the panel. Unzip the stems and place all four WAV files on separate audio tracks at **1.1.1**. Leave Warp off for the original timing. To replace a part, mute its stem and assign instruments to the corresponding MIDI tracks. For example, if your Melody stem contains felt piano and bells, bring in both MIDI parts to keep the arrangement intact.
 
 If a render is taking too long, use **Cancel**. If your browser missed the download, try **Download again** while the movement is still selected.
 
@@ -82,7 +126,7 @@ Open **Adjust the visual** to change the palette, drift, response or playback vo
 | Control | What changes |
 | --- | --- |
 | Expression and Music mappings | Strength of the extra effects and which sound features drive them |
-| Recent memory and Evolution speed | How much recent audio informs the scene and how quickly it evolves |
+| Recent memory and Evolution speed | How much recent audio informs the scene and how quickly it evolves. The **Memory** slider under **Shape music** controls the melody separately. |
 | Camera movement | Motion through the scene. This setting uses no webcam. |
 | Transitions | **Flow** weaves worlds together. **Crossfade** fades between them. |
 
@@ -109,6 +153,7 @@ Use **Gesture mappings** to reassign controls or disable effects. Increase **Smo
 
 | Symptom | Try this |
 | --- | --- |
+| I see the music panel but no sliders | Older replay links use the original instruments. Start a new piece and open **Shape music**. |
 | Music plays but the image is still | Open the sliders and choose **Resume visual**. Afterbloom starts frozen when the device requests reduced motion. Check **Response** too. |
 | Mic or camera will not start | Open the [HTTPS site](https://leemark.github.io/afterbloom/) directly. Check browser and system permissions, choose the right default device and close other apps using it. |
 | Visuals stutter | Press **D** and try **Detail → Balanced** or **Light**. **Adaptive** adjusts detail automatically. |

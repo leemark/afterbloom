@@ -14,7 +14,7 @@ cd afterbloom
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open [localhost](http://127.0.0.1:8000/) in a recent Chrome browser and click **Play music**. Press **D** to inspect the detector. For a repeatable input, load [Signal, seed 140014, movement 1](http://127.0.0.1:8000/#music=Signal-140014-1) and click **Play music**. It opens in G minor at 80 BPM, lasts 96 seconds and reaches the drop at 1:00. The music is reproducible. Frame timing, gestures and visual settings can change the picture.
+Open [localhost](http://127.0.0.1:8000/) in a recent Chrome browser and click **Play music**. Press **D** to inspect the detector. For a repeatable input, load [the Signal Prelude](http://127.0.0.1:8000/#music=15-Signal-140014-1) and click **Play music**. It opens in E♭ Dorian at 80 BPM, lasts 96 seconds and reaches the drop at 1:00. The [Phase 14 reference](http://127.0.0.1:8000/#music=Signal-140014-1) uses the same seed and starts in G minor. The music is reproducible. Frame timing, gestures and visual settings can change the picture.
 
 Use loopback or HTTPS for microphone, camera and AudioWorklet testing. A plain HTTP address on another device can lose these capabilities. Opening the file directly also exercises a different module loading path. Stop the local server with Ctrl+C.
 
@@ -27,7 +27,10 @@ Open the file locally in an editor that handles long lines. Search for the symbo
 | Layout and controls | `<style>`, `#composer`, `#conduct`, `#diagnostics`, `#panel` | Responsive controls, keyboard focus targets and panels |
 | Startup and input | `configureHands`, `configureMusic`, `wireMusic`, `document.onkeydown` | Gesture bindings, visual settings, composer controls and shortcuts respectively |
 | Audio sources | `init`, `start`, `stop`, `useMic`, `loadFile`, `switchMusic` | Source selection, permissions, playback and teardown |
-| Generated music | `makeMovement`, `makeBloomSynth`, `prepareMusic`, `saveMusic` | Score, sound synthesis, scheduled buffers and exports |
+| Score and replay | `readTake`, `scoreFor`, `scoreFromPlan`, `compose15`, `followingScore`, `musicHash` | Link format, melodic development and edits across movements |
+| Live controls | `wireShape`, `changeSettings`, `commitChanges`, `shapeUI` | Slider input, phrase capture, bar changes and feedback |
+| Sound and exports | `makeSynth15`, `render15`, `prepareMusic`, `saveMusic`, `midi15` | Instruments, scheduled buffers, WAV, stems and MIDI |
+| Phase 14 compatibility | `makeMovement`, `makeBloomSynth`, `renderBloom`, `bloomMidi` | Original score and sound for unversioned links |
 | Live analysis | `Onset`, `analyse`, `readSpectrum`, `SpectrumStory` | Attacks, band levels and changing spectral features |
 | Musical context | `MusicalMemory`, `PulseClock`, `PassageBook` | Rolling summaries, pulse estimate and recurring passages |
 | Cue maps | `mapTrack`, `prepareCues`, `activePlan`, `scorePlan` | File analysis, world assignments and anticipation of upcoming cues |
@@ -76,7 +79,11 @@ The diagram shows the available paths. The detector and spectrum reader each fol
 
 ### Generated score and local files
 
-`makeMovement(mood, seed, index)` builds notes, chords and a cue map together. `prepareMusic()` renders stereo chunks in a worker and `advanceMusic()` retires played buffers and queues the next movement. Playback can recover with small main-thread blocks if a worker fails. Standalone MIDI export runs directly. Stereo WAV and the stems ZIP require a working render worker. See the [music engine guide](music-engine.md) for score construction, synthesis, replay and export details.
+For a fresh piece, `freshTake()` chooses a seed. For a link, `readTake()` restores the saved settings. `scoreFor()` routes unversioned links to `makeMovement()`. For Phase 15, `scoreFromPlan()` assembles the notes and cues from one or more calls to `compose15()`. Each change starts at a bar. `followingScore()` carries the final settings forward and supplies the preceding audio context for sustained notes and effects.
+
+Both versions use the same transport, named `performance14`. When the listener edits a piece, `commitChanges()` asks for a replacement starting at a future bar. The existing audio stays scheduled until the first replacement buffer arrives. If the worker misses the cut, the scheduler tries again with more lead time. Keep the worker cancellation checks to prevent an old edit from overriding a new one.
+
+`prepareMusic()` renders stereo chunks in a worker and `advanceMusic()` retires played buffers and queues the next movement. Playback can recover with small main-thread blocks if a worker fails. Standalone MIDI export runs directly. Stereo WAV and the stems ZIP require a working render worker. See the [music engine guide](music-engine.md) for score construction, synthesis, replay and export details.
 
 For files, `loadFile()` creates an object URL for playback. `scanTrack()` separately decodes a copy at 11,025 Hz, mixes it to mono and transfers the samples to a worker running `mapTrack()`. The worker returns an energy curve and estimated sections. `prepareCues()` gives recurring themes related world and color choices.
 
@@ -91,13 +98,13 @@ For files, `loadFile()` creates an object URL for playback. `scanTrack()` separa
 
 `pickFrame()` allows one frame in flight and skips hidden or duplicate video frames. The worker mirrors landmark X coordinates. `receiveFrame()` treats live results older than 340 ms as missing hands. `reactHands()` maps the landmarks to controls and `advanceHands()` smooths them between samples. Keep the mirroring in one place. `cameraBudget()` adjusts the tracking rate separately from canvas quality.
 
-The app processes files, sound and video locally. Sharing a replay link includes the mood, seed and movement number in the URL fragment. The page does not upload media. Closing the Conductor panel leaves tracking available for performance. `stopCamera()` releases the tracks and worker, and `disposeMic()` releases the audio stream. Both have page-exit cleanup. Preserve the session checks around late permission grants.
+The app processes files, sound and video locally. The URL fragment carries the mood, seed and movement number. Phase 15 links can also encode the slider changes, a kept melody and settings for the preceding bars. The page does not upload media. Closing the Conductor panel leaves tracking available for performance. `stopCamera()` releases the tracks and worker, and `disposeMic()` releases the audio stream. Both have page-exit cleanup. Preserve the session checks around late permission grants.
 
 The final `#licenses` block records asset sources and notices. Keep it with the embedded bundles. If deploying with a content security policy, test inline scripts and styles, Blob workers, worklet module URLs, local media URLs and WebAssembly under the actual policy.
 
 ## Change the app safely
 
-- **Add a world.** Register its label and renderer in matching positions in `worldNames`, `landscapes` and the visual selector. Check the six-entry arrays and loops in `anchors`, `stepWorld()`, `pickWorld()`, `prepareCues()` and `makeMovement()`. The visited mask uses `63` for six worlds. Inspect `strandPoint()` and `anchorWorld()` for transition geometry. Test manual travel, Journey, hold and recurring sections.
+- **Add a world.** Register its label and renderer in matching positions in `worldNames`, `landscapes` and the visual selector. Check the six-entry arrays and loops in `anchors`, `stepWorld()`, `pickWorld()`, `prepareCues()`, `compose15()` and the legacy `makeMovement()`. Preserve the existing world numbers for shared links. The visited mask uses `63` for six worlds. Inspect `strandPoint()` and `anchorWorld()` for transition geometry. Test manual travel, Journey, hold and recurring sections.
 - **Add a reactive feature.** Reuse `bins` or the existing story summaries. Keep onset processing small. Update the relevant reset path, settings, diagnostics and reduced-motion behavior. Check a quiet input as well as dense music.
 - **Change a worker.** Several workers and the worklet are assembled with `Function.toString()`. They cannot see variables in the document scope. Include helpers in the generated source or pass data explicitly. A syntax check of the outer script alone cannot catch missing worker dependencies.
 - **Change source switching.** Preserve the `pending` sequence check, `trackJob` identity, `performance14` identity and `activeCam` checks. An earlier decode, render, or permission result can arrive after the user switches sources. Stop obsolete tracks and nodes and release object URLs.
@@ -111,11 +118,14 @@ python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split
 git diff --check
 ```
 
-The repository has no automated test runner. Use these browser checks for the paths affected by a change.
+Run `node tests/music.cjs` from a trusted checkout to check both link formats, the returning melody and edited replay. This test executes the score code from the HTML file. Use these browser checks for audio scheduling and the interface.
 
 | Exercise | Expected result |
 | --- | --- |
 | Start the reference Signal link, pause, resume and replay | Resume keeps position. Replay restores the opening. Let it cross 1:36 and confirm movement 2 begins. |
+| Open **Shape music**, change Energy while paused, then resume | The change lands on a bar. Replay restores the original setting until that bar. |
+| Choose **Keep this phrase**, then **New piece** | A different arrangement opens with the saved melody. Test **Release phrase** and a copied link in another tab. |
+| Start the Phase 14 reference, then choose **New piece** | The original movement starts on E♭maj9. The six live sliders appear with the new piece. |
 | Switch moods, export, then choose **New piece** | Tempo and score update. Exports match the selected movement. Stale download links disappear. |
 | Load a local track, seek and toggle Foresight | Playback follows the seek and cues resynchronize. Switching files during analysis cannot restore the previous map. |
 | Switch profiles and worlds, hold Journey, freeze and resume | Visual changes leave the transport running. Check narrow layouts and keyboard access too. |
@@ -127,4 +137,4 @@ The repository has no automated test runner. Use these browser checks for the pa
 
 ## Publish
 
-GitHub Pages serves the repository root on `main` at [leemark.github.io/afterbloom](https://leemark.github.io/afterbloom/). A push or merge to that branch triggers publication. Review the diff, especially the encoded payloads, before merging. Check the Pages deployment for the expected commit in [Actions](https://github.com/leemark/afterbloom/actions), then repeat the affected checks on the public HTTPS page. A [public replay link](https://leemark.github.io/afterbloom/#music=Signal-140014-1) makes it easy to compare the same passage locally and after deployment.
+GitHub Pages serves the repository root on `main` at [leemark.github.io/afterbloom](https://leemark.github.io/afterbloom/). A push or merge to that branch triggers publication. Review the diff, especially the encoded payloads, before merging. Check the Pages deployment for the expected commit in [Actions](https://github.com/leemark/afterbloom/actions), then repeat the affected checks on the public HTTPS page. A [public replay link](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) makes it easy to compare the same passage locally and after deployment.
