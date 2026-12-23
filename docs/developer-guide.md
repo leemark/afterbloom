@@ -1,0 +1,130 @@
+# Afterbloom developer guide
+
+[Project overview](../README.md) · [User guide](user-guide.md) · [Music engine guide](music-engine.md)
+
+Afterbloom is a static browser app. [`index.html`](../index.html) is both the source and the deployable artifact. It includes the UI, Canvas 2D renderer, Web Audio engine, worker code, hand tracker and test image. There is no package install, build step, API key or application server.
+
+## Run a local copy
+
+From a terminal with Git and Python 3, run the following commands.
+
+```sh
+git clone https://github.com/leemark/afterbloom.git
+cd afterbloom
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [localhost](http://127.0.0.1:8000/) in a recent Chrome browser and click **Play music**. Press **D** to inspect the detector. For a repeatable input, load [Signal, seed 140014, movement 1](http://127.0.0.1:8000/#music=Signal-140014-1) and click **Play music**. It opens in G minor at 80 BPM, lasts 96 seconds and reaches the drop at 1:00. The music is reproducible. Frame timing, gestures and visual settings can change the picture.
+
+Use loopback or HTTPS for microphone, camera and AudioWorklet testing. A plain HTTP address on another device can lose these capabilities. Opening the file directly also exercises a different module loading path. Stop the local server with Ctrl+C.
+
+## Find the code
+
+Open the file locally in an editor that handles long lines. Search for the symbols below. The executable code is one classic `<script>` between the UI and five large `application/octet-stream` blocks. Avoid formatting the whole document. Even a small rewrite of the encoded assets can make a diff hard to review.
+
+| Area | Start here | What it owns |
+| --- | --- | --- |
+| Layout and controls | `<style>`, `#composer`, `#conduct`, `#diagnostics`, `#panel` | Responsive controls, keyboard focus targets and panels |
+| Startup and input | `configureHands`, `configureMusic`, `wireMusic`, `document.onkeydown` | Gesture bindings, visual settings, composer controls and shortcuts respectively |
+| Audio sources | `init`, `start`, `stop`, `useMic`, `loadFile`, `switchMusic` | Source selection, permissions, playback and teardown |
+| Generated music | `makeMovement`, `makeBloomSynth`, `prepareMusic`, `saveMusic` | Score, sound synthesis, scheduled buffers and exports |
+| Live analysis | `Onset`, `analyse`, `readSpectrum`, `SpectrumStory` | Attacks, band levels and changing spectral features |
+| Musical context | `MusicalMemory`, `PulseClock`, `PassageBook` | Rolling summaries, pulse estimate and recurring passages |
+| Cue maps | `mapTrack`, `prepareCues`, `activePlan`, `scorePlan` | File analysis, world assignments and anticipation of upcoming cues |
+| Visuals | `loop`, `paint`, `drawForms`, `paintWorlds` | Animation, composition, morphing surfaces and world transitions |
+| Conductor | `startCamera`, `handWorker`, `receiveFrame`, `reactHands`, `advanceHands` | Capture, landmarks, gesture interpretation and smoothing |
+| Performance | `stats`, `report`, `adapt`, `cameraBudget` | Timing, diagnostics and adaptive rendering and tracking |
+
+One naming trap is that `mode` selects music or file playback. A live mic temporarily takes precedence via `asking` and `stream`. Separately, `visualMode` selects what gets drawn. The `generative` flag covers the Generative visual, Journey and individual worlds. A generated score can play under any of them or under Classic or Expressive.
+
+## Follow a sound through the app
+
+```mermaid
+flowchart TD
+    Score[Generated buffers] --> Gain[Performance gain]
+    Gain --> Mix[Playback analyser]
+    File[Local audio file] --> Mix
+    Mix --> Volume[Master volume]
+    Volume --> Output[Speakers]
+    Mic[Microphone] --> Trim[Mic gain]
+    Trim --> Live[Mic analyser]
+    Mix --> Hits[Onset detection]
+    Trim --> Hits
+    Live --> Spectrum[Spectrum analysis]
+    Mix --> Spectrum
+    Hits --> Canvas[Visual response]
+    Spectrum --> Canvas
+```
+
+The diagram shows the available paths. The detector and spectrum reader each follow one active source at a time.
+
+1. **Create the graph on demand.** A playback or mic action calls `init()` and resumes the shared `AudioContext`. Generated buffers feed a performance gain node. A local file feeds a media element source. Both paths join at analyser `an`, then pass through `master` to the speakers. The volume control sits downstream of analysis, so turning the volume down preserves visual response.
+2. **Keep the mic isolated.** `useMic()` connects the stream to `micGain` and `micAnalyser`. The detector taps `micGain` for mic input or `an` for playback. The worklet has zero outputs. Preserve this isolation when adding effects to avoid feedback. The mic trim affects analysis.
+3. **Catch attacks quickly.** `attachDetector()` starts waveform polling immediately. `loadDetector()` builds a processor from the same `Onset` class. It tries a Blob URL and then an inline data URL, reversing the order for local files. Only the first input block or hit confirms AudioWorklet operation. A load failure, processor error or three seconds without initial input leaves waveform detection active. Both paths call `registerHit()` without waiting for a tempo estimate.
+4. **Measure the spectrum.** While playing, `analyse()` reads one 2,048-sample FFT analyser into `bins`. Attack and release smooth band levels. `readSpectrum()` reuses those bins at a lower cadence for brightness, flux, tonal content, pulse and passage memory. In world views, `listenBands()` and `moveVoices()` derive the `voices` values from the full mix. These estimates work with a single microphone, too.
+5. **Draw the response.** `express()` combines reactive features, musical context and available cue data. `paint()` draws to the main 2D canvas. The Conductor preview uses its own overlay. Reduced motion initializes `still`, which allows audio and analysis to continue while the visual is frozen. Mark `dirty` when a settings change needs a redraw.
+
+### Keep the clocks separate
+
+| Source of time | Used for | Boundary to preserve |
+| --- | --- | --- |
+| Score beats | Note placement, harmony and MIDI | Convert through the movement BPM when scheduling sound or visual cues. |
+| `ac.currentTime` in seconds | Scheduled generated audio | `armBuffer()` schedules against the transport origin. `musicClock()` subtracts the current movement's base from the bounded play position. |
+| `song.currentTime` in seconds | Local file playback and seeking | `scoreClock()` selects this or `musicClock()`. Use it for cue lookup so slow frames cannot shift a drop. |
+| Animation timestamp in milliseconds | Visual motion, smoothing and frame statistics | `loop()` converts the delta to seconds and caps it at 0.08. The visual speed control changes `t` independently of playback. |
+| `performance.now()` in milliseconds | Input age, draw cost and hit timing | Compare timestamps from the same time base. Camera results include the original send timestamp. |
+
+### Generated score and local files
+
+`makeMovement(mood, seed, index)` builds notes, chords and a cue map together. `prepareMusic()` renders stereo chunks in a worker and `advanceMusic()` retires played buffers and queues the next movement. Playback can recover with small main-thread blocks if a worker fails. Standalone MIDI export runs directly. Stereo WAV and the stems ZIP require a working render worker. See the [music engine guide](music-engine.md) for score construction, synthesis, replay and export details.
+
+For files, `loadFile()` creates an object URL for playback. `scanTrack()` separately decodes a copy at 11,025 Hz, mixes it to mono and transfers the samples to a worker running `mapTrack()`. The worker returns an energy curve and estimated sections. `prepareCues()` gives recurring themes related world and color choices.
+
+- **Play now** releases the initial wait early. Otherwise the wait ends when analysis finishes or after 1.8 seconds. Mapping can finish while playback continues.
+- Files over 320 MiB or 30 minutes, a 45-second mapping timeout, a failed secondary decode or missing worker support fall back to live response. The browser still needs to support playback of the original file.
+- `activePlan()` requires a generative visual and **Follow musical structure**. The generated score supplies its own map. A file also requires **Foresight** and a completed map. A live mic relies on past and present sound.
+- `scorePlan()` looks ahead to the next section. In Journey, `followMap()` times the dissolve around its boundary. Without a usable plan, `moveWorld()` can choose scenes from live features and past passages. Holding a world suspends automatic travel.
+
+## Conductor and local processing
+
+**Test tracker** passes an embedded photo through the tracker without requesting camera permission. **Start camera** requests video only. `launchTracker()` starts a worker that inflates the embedded SDK, loader, WebAssembly and model with `DecompressionStream`. MediaPipe Hand Landmarker detects up to two hands. A GPU failure triggers a CPU retry.
+
+`pickFrame()` allows one frame in flight and skips hidden or duplicate video frames. The worker mirrors landmark X coordinates. `receiveFrame()` treats live results older than 340 ms as missing hands. `reactHands()` maps the landmarks to controls and `advanceHands()` smooths them between samples. Keep the mirroring in one place. `cameraBudget()` adjusts the tracking rate separately from canvas quality.
+
+The app processes files, sound and video locally. Sharing a replay link includes the mood, seed and movement number in the URL fragment. The page does not upload media. Closing the Conductor panel leaves tracking available for performance. `stopCamera()` releases the tracks and worker, and `disposeMic()` releases the audio stream. Both have page-exit cleanup. Preserve the session checks around late permission grants.
+
+The final `#licenses` block records asset sources and notices. Keep it with the embedded bundles. If deploying with a content security policy, test inline scripts and styles, Blob workers, worklet module URLs, local media URLs and WebAssembly under the actual policy.
+
+## Change the app safely
+
+- **Add a world.** Register its label and renderer in matching positions in `worldNames`, `landscapes` and the visual selector. Check the six-entry arrays and loops in `anchors`, `stepWorld()`, `pickWorld()`, `prepareCues()` and `makeMovement()`. The visited mask uses `63` for six worlds. Inspect `strandPoint()` and `anchorWorld()` for transition geometry. Test manual travel, Journey, hold and recurring sections.
+- **Add a reactive feature.** Reuse `bins` or the existing story summaries. Keep onset processing small. Update the relevant reset path, settings, diagnostics and reduced-motion behavior. Check a quiet input as well as dense music.
+- **Change a worker.** Several workers and the worklet are assembled with `Function.toString()`. They cannot see variables in the document scope. Include helpers in the generated source or pass data explicitly. A syntax check of the outer script alone cannot catch missing worker dependencies.
+- **Change source switching.** Preserve the `pending` sequence check, `trackJob` identity, `performance14` identity and `activeCam` checks. An earlier decode, render, or permission result can arrive after the user switches sources. Stop obsolete tracks and nodes and release object URLs.
+
+## Verify a change
+
+With Node.js and Python 3 installed, run a syntax check from the repository root. It extracts only the executable script and leaves the file untouched.
+
+```sh
+python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split("<script>", 1)[1].split("</script>", 1)[0])' | node --check
+git diff --check
+```
+
+The repository has no automated test runner. Use these browser checks for the paths affected by a change.
+
+| Exercise | Expected result |
+| --- | --- |
+| Start the reference Signal link, pause, resume and replay | Resume keeps position. Replay restores the opening. Let it cross 1:36 and confirm movement 2 begins. |
+| Switch moods, export, then choose **New piece** | Tempo and score update. Exports match the selected movement. Stale download links disappear. |
+| Load a local track, seek and toggle Foresight | Playback follows the seek and cues resynchronize. Switching files during analysis cannot restore the previous map. |
+| Switch profiles and worlds, hold Journey, freeze and resume | Visual changes leave the transport running. Check narrow layouts and keyboard access too. |
+| Run **Test tracker**, then end the test | The fixture reports two hands without opening a camera. With permission, also check tracking loss, recovery and device shutdown. |
+| Test mic denial and cancellation, then a permitted input | The page recovers from denial. A live mic drives the meters without speaker monitoring. Stopping releases the device. |
+| Open **Diagnostics** during playback | Check the active detector, sample rate and hit counter. If Waveform persists, inspect the displayed reason and retry where available. |
+
+**Frame p95** measures intervals between painted frames. **Draw time** measures main-thread work issuing drawing commands. **Hit to draw** starts when the main thread receives a detection and ends just before drawing. It excludes capture, device output and display latency. Compare the same passage and detail level across runs because Adaptive can reduce resolution under load.
+
+## Publish
+
+GitHub Pages serves the repository root on `main` at [leemark.github.io/afterbloom](https://leemark.github.io/afterbloom/). A push or merge to that branch triggers publication. Review the diff, especially the encoded payloads, before merging. Check the Pages deployment for the expected commit in [Actions](https://github.com/leemark/afterbloom/actions), then repeat the affected checks on the public HTTPS page. A [public replay link](https://leemark.github.io/afterbloom/#music=Signal-140014-1) makes it easy to compare the same passage locally and after deployment.
