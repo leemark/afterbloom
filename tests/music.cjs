@@ -10,8 +10,8 @@ const start = html.indexOf('function makeMovement(')
 const end = html.indexOf('function sameTake(', start)
 assert(start >= 0 && end > start, 'Check the music engine boundaries')
 const window = { location: {} }
-const { readTake, musicHash, scoreFor, followingScore } = Function('window',
-  html.slice(start, end) + '\nreturn { readTake, musicHash, scoreFor, followingScore }'
+const { readTake, musicHash, scoreFor, followingScore, render15 } = Function('window',
+  html.slice(start, end) + '\nreturn { readTake, musicHash, scoreFor, followingScore, render15 }'
 )(window)
 
 function open(hash) {
@@ -69,4 +69,46 @@ roundTrip(next)
 const fresh = scoreFor({ ...prelude, seed: 99, plan: next.plan })
 assert.deepEqual(fresh.phrases[0], pin)
 roundTrip(fresh)
-console.log('Music checks passed for legacy replay, Homecoming, edits and phrase capture.')
+
+// The new engine reuses the score. It changes the sound and the route.
+// Reconstruct the source the same way a bar edit or worker fallback does.
+function firstBar(score, solo = '', size = 0) {
+  const frames = Math.round(44100 * 240 / score.bpm)
+  const pcm = new Float32Array(2 * frames)
+  let offset = 0
+  const next = render15(score, solo, (l, r) => {
+    pcm.set(l, offset)
+    pcm.set(r, frames + offset)
+    offset += l.length
+  }, size)
+  while (offset < frames) next()
+  assert.equal(offset, frames)
+  assert(pcm.every(x => Number.isFinite(x) && Math.abs(x) < 1))
+  return pcm
+}
+
+const current = open('#music=17-Signal-140014-1')
+assert.equal(current.version, 17)
+assert.deepEqual(current.events, prelude.events)
+assert.deepEqual(current.map.sections.map(c => c.world), [0, 2, 3, 1, 5, 4, 0, 2])
+assert.equal(open('#music=17-Signal-140014-4').map.sections[0].world, current.map.sections[0].world)
+assert.notEqual(current.soundSeed, prelude.soundSeed)
+roundTrip(current)
+const edited17 = scoreFor({ ...current, plan })
+roundTrip(edited17)
+roundTrip(followingScore(edited17))
+for (const id of ['Signal-140014-1', 'Tide-27-1', 'Ember-5-1']) {
+  const piece = open('#music=17-' + id)
+  const mix = firstBar(piece)
+  assert.deepEqual(mix, firstBar(piece, '', 1373))
+  assert(mix.some(x => Math.abs(x) > 0.02))
+  const before = firstBar(open('#music=15-' + id))
+  assert(mix.some((x, i) => Math.abs(x - before[i]) > 0.01))
+  const sum = new Float32Array(mix.length)
+  for (const part of ['pads', 'melody', 'bass', 'drums']) {
+    const stem = firstBar(piece, part)
+    for (let i = 0; i < sum.length; i++) sum[i] += stem[i]
+  }
+  assert(sum.every((x, i) => Math.abs(x - mix[i]) < 1 / 32768))
+}
+console.log('Replay, Homecoming, edits, scene routes, synthesis and stem checks passed.')

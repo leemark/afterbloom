@@ -13,7 +13,7 @@ Afterbloom turns sound into moving light. It can compose music in your browser, 
 3. Press **S** again to close the panel. When you see a world you like, choose **Hold**. The scene keeps responding to the music. Choose **Resume** beside the world name to continue the journey.
 4. Press **H** for an unobstructed view. Tap the scene or press **H** again to bring the controls back.
 
-For a repeatable listening session with the new instruments, open [Signal, movement 1](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) and choose **Play music**. Listen for the opening melody, then leave the music running through movement 4 to hear it come home.
+For a repeatable listening session with the new instruments, open [Signal, movement 1](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) and choose **Play music**. Listen for the opening melody, then leave the music running through movement 4 to hear it come home.
 
 For offline use, download [index.html](../index.html) using GitHub's **Download raw file** button and open the saved file directly in your browser. The instruments, visuals and hand tracker are included. Use the hosted site if the browser restricts device access on local files.
 
@@ -26,6 +26,8 @@ Open the music panel with **S** or the button beside playback. It can appear as 
 | Signal | 80 BPM | 1:36 | Warm keys, drifting chords and a broken beat |
 | Tide | 66 BPM | About 1:56 | Spacious pads, glassy bells and a slow pulse |
 | Ember | 98 BPM | About 1:18 | Dark synths, syncopated bass and crisp hi-hats |
+
+Listen on headphones for the sounds between notes. In [Tide](https://leemark.github.io/afterbloom/#music=17-Tide-27-1), slow waves overlap and small, pitched drops answer the melody. Some passages carry a low roll of thunder. [Ember](https://leemark.github.io/afterbloom/#music=17-Ember-5-1) adds soft crackles and little metallic echoes. [Signal](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) has the pitch drift of worn tape and brief, reversed piano tones. Afterbloom synthesizes all of this on your device. Try raising **Space** and lowering **Warmth** to hear more of the reflections.
 
 Each **32-bar movement** has eight four-bar passages. The note display shows one passage at a time. A ↺ beside a passage marks a returning theme. At the end of each movement the next begins automatically.
 
@@ -41,7 +43,7 @@ A piece follows a repeating four-movement arc. **Prelude** introduces a melody. 
 
 **Save a favorite before switching sources, starting another piece or letting the movement end.** A replay link carries the mood, the seed that recreates the piece, the movement number, your starting settings and the changes you made along the way. Opening the link starts at the beginning of that movement and waits for Play. Visual settings and gestures stay local. For an audio recording you can keep across future updates, export a WAV.
 
-Older links, including [the original Signal in G minor](https://leemark.github.io/afterbloom/#music=Signal-140014-1), still play with the Phase 14 instruments. The music panel shows the original controls for these pieces. Choose **Play music**, then **New piece** to use the new instruments and sliders.
+Older links keep their sound. [The original Signal in G minor](https://leemark.github.io/afterbloom/#music=Signal-140014-1) uses the Phase 14 instruments and controls. [The Phase 15 Prelude](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) keeps its six sliders. Both use the updated visuals. To hear the new soundscapes, choose **Play music**, press **S** and choose **New piece**.
 
 ### Shape music
 
@@ -88,7 +90,7 @@ The instruments in each movement vary. The ZIP groups them by musical role.
 
 | Stem | Sounds |
 | --- | --- |
-| Pads | Pads, swells, granular clouds, analog strings and any rain, wind or crackle |
+| Pads | Pads, swells, granular clouds, strings, weather and the resonant responses to the melody |
 | Melody | Keys, bells, felt piano, electric piano and plucked resonator |
 | Bass | Bass line |
 | Drums | Kick, snare and hi-hats with tape saturation |
@@ -118,6 +120,19 @@ The first menu controls **what you see**. It works with all three sound sources.
 
 - **Journey** moves among Magnetism, Mycelium, Abyss, Cathedral, Aurora and Cosmos. Use the arrows to explore. Select a world by name to stay there, then choose **Journey** to travel again.
 - **Classic** follows bass, mids, highs and hits. **Expressive** adds pitch trails, sparks, swells and color changes. **Generative** evolves the geometry across longer passages. Use **Hold form** and **Next form** under the sliders icon to direct it.
+
+In **Journey**, a new piece can open in a different world even in the same mood. Its opening world returns at Homecoming. Select a single world or use **Hold** to watch that place change with the music.
+
+| World | Detail to look for |
+| --- | --- |
+| Magnetism | The poles lean and the strands between them wind into a braid. |
+| Mycelium | Filaments curl into spirals and tiny fans open at their tips. |
+| Abyss | Fish pass behind moon jellies whose bells pulse with the bass. |
+| Cathedral | Notes light the pipes beside the rose window. Reflections ripple along the aisle. |
+| Aurora | Moonlight breaks into moving glints on the water beneath the curtains of light. |
+| Cosmos | Some galaxies face you. Others tilt nearly edge-on, revealing polar jets. |
+
+With **Follow musical structure** on, generated notes trigger small trails and drum sparks in the worlds. The controls for pitched trails and sparks also affect these accents. Files and the microphone use the sound you play to drive the scene. No additional setup is needed.
 
 The second menu controls **how quickly the visuals respond**. Try **Percussive** for tight drum hits, **Fluid** for accents with a flowing tail, or **Ethereal** for gradual swells and long fades. Changing this profile leaves the music untouched.
 

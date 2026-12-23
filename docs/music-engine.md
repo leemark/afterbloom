@@ -2,16 +2,17 @@
 
 [Project overview](../README.md) · [User guide](user-guide.md) · [Developer guide](developer-guide.md)
 
-Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) and choose **Play music**. Listen to the first four bars on electric piano. At 1:12, the seven-note phrase returns over new harmony. Open [Homecoming](https://leemark.github.io/afterbloom/#music=15-Signal-140014-4) to hear it on felt piano. In uninterrupted playback, that return comes at 4:48.
+Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) and choose **Play music**. Listen to the first four bars on electric piano. At 1:12, the seven-note phrase returns over new harmony. Open [Homecoming](https://leemark.github.io/afterbloom/#music=17-Signal-140014-4) to hear it on felt piano. In uninterrupted playback, that return comes at 4:48.
 
 The composer, instruments, scheduler and encoders all live in [index.html](../index.html). Search for the function names below.
 
 ## Reconstruct a movement
 
-`readTake()` parses `#music=15-Signal-140014-1` into engine version 15, mood Signal, seed 140014 and zero-based movement index 0. `scoreFor()` builds the score from this recipe. The last number in the link counts from 1.
+`readTake()` parses `#music=17-Signal-140014-1` into engine version 17, mood Signal, seed 140014 and zero-based movement index 0. `scoreFor()` builds the score from this recipe. The last number in the link counts from 1.
 
 | Link | Composer | Renderer and instruments | MIDI |
 | --- | --- | --- | --- |
+| [Sound and light · 17](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) | `compose15`, `scoreFromPlan`, `route17` | `render15`, `makeSynth15`, `makeAir17` | `midi15` |
 | [Phase 15](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) | `compose15` via `scoreFromPlan` | `render15`, `makeSynth15` | `midi15` |
 | [Phase 14](https://leemark.github.io/afterbloom/#music=Signal-140014-1) | `makeMovement` | `renderBloom`, `makeBloomSynth` | `bloomMidi` |
 
@@ -81,6 +82,20 @@ Energy controls drum activity and intensity. Complexity changes note density. Un
 **Keep this phrase** saves the lead of the current four-bar section. A new piece opens with its pitches and timing. Later sections can adapt the phrase to another mode or omit selected notes.
 
 `commitChanges()` selects an upcoming bar boundary. `scoreFromPlan()` combines event ranges from each preset. A worker prepares the replacement while the existing schedule keeps playing. `musicHash()` can append a base-36 edit plan and preceding settings with `~` separators. Each entry carries the starting bar, six percentages and an optional phrase with 96 ticks per beat.
+
+## Give each piece a soundscape
+
+The number in a link selects an audio engine. New links use **17**. The visual changes from roadmap item 19 share the same release. A replay preserves the notes and sound design. The frame clock, detail settings and gestures can change how it looks.
+
+`route17()` runs once after the score has been assembled. It combines a mood constant with the sound seed to distinguish the instruments, then chooses worlds using the piece seed and the section roles. Prelude and Homecoming share the same opening world. The renderer carries the preceding movement’s sound seed into its warmup.
+
+`makeSynth15()` keeps a note's voicing for its whole lifetime. In version 17 the movement seed changes the string detuning, piano attack, pluck damping, bass overtones and drum tone. It also enables `makeAir17()` for the stereo mix and the Pads stem. This second synthesizer has its own random sequence. It receives all the same timestamped events, including lead notes when rendering Pads alone.
+
+- **Tide** combines filtered noise, low thunder, drifting chord tones and delayed drops tuned to the melody.
+- **Ember** couples short crackles to ringing pairs of slightly detuned tones. Some phrases get another strike across the stereo field.
+- **Signal** bends the pitch of held tones and plays small synthesized electric piano fragments in reverse.
+
+The field enters before pad coloration, kick ducking and room processing. Its bar seed resets while active sounds continue. Early reflections feed back across unequal delays, with Warmth controlling the filter and Space controlling the returns. The field travels with the Pads WAV and has no separate MIDI part.
 
 ## Render and export
 

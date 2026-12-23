@@ -1811,6 +1811,160 @@ clearFeel()
 const story=new SpectrumStory();
 // Separate transient envelopes from sustained energy. These are frequency
 // features of the mix, not isolated instrument tracks. No second FFT.
+// For generated music the score is available before playback. Sample the
+// sounding notes at the audio clock, independently of worker delivery and FPS.
+// Files and the microphone continue to use the measured band envelopes.
+const timbre={
+ bass:0,drums:0,lead:0,pads:0,pitch:.5,phase:0,hue:0,
+ variant:.5,axis:.5,drift:.5,flashes:[],notes:[],strength:0
+};
+function resetEnsemble(keep){
+ const v=timbre;
+ v.notes.length=v.flashes.length=0;
+ v.bass=v.drums=v.lead=v.pads=v.strength=0;
+ if(!keep){v.variant=v.axis=v.drift=v.pitch=.5;v.hue=v.phase=0}
+}
+function readEnsemble(dt,node,sensitivity){
+ const v=timbre,amount=node?clamp(depth*sensitivity):0;
+ v.phase+=dt*Number($('speed').value)*(.72+.46*shape.level);
+ v.notes.length=v.flashes.length=0;
+ const scored=amount>0&&performing()&&scoreOn&&performance14.origin!=null;
+ const score=scored?performance14.parts[0].score:null;
+ let bass=0,drums=0,lead=0,pads=0,pitch=v.pitch;
+ let variant=.5,axis=.5,drift=.5,hue=0;
+ if(score){
+   const {events,bpm,map}=score,sec=60/bpm,now=musicClock(),beat=now/sec;
+   const section=map.sections[cueAt(map,now)];
+   // Bring the same geometry and color family back when a melody returns.
+   const key=score.seed^Math.imul(1+section.theme,0x45d9f3b);
+   function rand(k){
+     let x=(key^Math.imul(k,0x9e3779b9))>>>0;
+     x=Math.imul(x^(x>>>16),0x21f0aaad);
+     x=Math.imul(x^(x>>>15),0x735a2d97);
+     return ((x^(x>>>15))>>>0)/4294967296
+   }
+   variant=rand(1);axis=rand(2);drift=rand(3);
+   hue=(rand(4)-.5)*94+(score.mood==='Tide'?-11:score.mood==='Ember'?19:0);
+   let lo=0,hi=events.length;
+   while(lo<hi){
+     const mid=(hi+lo)>>1;
+     if(events[mid].beat<=beat)lo=mid+1;else hi=mid
+   }
+   let singing=false;
+   for(let i=lo-1;i>=0;i--){
+     const e=events[i],age=(beat-e.beat)*sec;
+     if(age>9)break;
+     const n=clamp((e.note-47)/35),power=e.vel;
+     switch(e.voice){
+      case 'kick':case 'snare':case 'hat':
+       if(age>.66)break;
+       drums=max(drums,power*exp(-age*(e.voice==='hat'?15:8)));
+       if(e.voice!=='hat'&&v.flashes.length<3)v.flashes.push({age,n:rand(9+Math.round(e.beat*96)),power});
+       break;
+      case 'bass':
+       bass=max(bass,power*exp(-max(0,age-e.dur*.61)*6));break;
+      case 'pad':case 'strings':case 'cloud':case 'wash':
+       pads+=power*min(1,age*3.3)*exp(-max(0,age-e.dur)*2.8);break;
+      case 'keys':case 'bell':case 'ep':case 'felt':case 'pluck':
+       if(age>3.3)break;
+       if(!singing&&(e.phrase||!score.version)){pitch=n;singing=true}
+       lead=max(lead,power*(e.phrase?1:.54)*exp(-age*1.84));
+       if((e.phrase||!score.version||e.voice==='bell')&&v.notes.length<6)
+         v.notes.push({age,n,power,azimuth:tau*(e.note%12)/12,pan:e.pan||0,site:Math.floor(e.note%12/4)});
+       break
+     }
+   }
+   pads=clamp(pads*.72);lead=clamp(lead*1.45);bass=clamp(bass*1.45);drums=clamp(drums*1.82);
+   v.strength=amount
+ }else{
+   // The source classes below are spectral hints. A single mixed signal
+   // cannot identify individual instruments reliably.
+   const a=v.phase*.11,s=feel.signature;
+   variant=.5+.44*sin(a+s*4);drift=.5+.46*cos(a*.63+s*2);
+   axis=.5+.46*sin(a*.82+2.2*feel.motif);
+   hue=23*sin(a*.52+s*3);
+   bass=voices.body;drums=max(voices.kick,voices.air,voices.snap);
+   lead=voices.song;pads=clamp(.7*mid+.5*heat);pitch=voices.pitch;
+   v.strength=0
+ }
+ const response=profile==='Percussive'?.69:profile==='Ethereal'?1.55:1;
+ v.pitch=follow(v.pitch,pitch,dt,145,145);
+ v.bass=follow(v.bass,bass*amount,dt,42,230*response);
+ v.drums=follow(v.drums,drums*amount,dt,10,96*response);
+ v.lead=follow(v.lead,lead*amount,dt,39,260*response);
+ v.pads=follow(v.pads,pads*amount,dt,360,760);
+ // Let the silhouettes keep moving within even a long held passage.
+ const tide=sin(v.phase*.17)*.075;
+ v.variant=follow(v.variant,clamp(variant+tide),dt,1950,1950);
+ v.axis=follow(v.axis,axis,dt,2350,2350);
+ v.drift=follow(v.drift,clamp(drift-tide),dt,1500,1500);
+ v.hue=follow(v.hue,mix.chromaShift?hue*amount:0,dt,1950,1950)
+}
+function sceneColors(p,i){
+ // Rotate each scene within the selected palette. Keep Moonlight nearly
+ // neutral, and let the foreground highlights move less than the shadows.
+ if(!mix.chromaShift)return p;
+ const strength=[1,.60,.26][$('color').selectedIndex]??1;
+ const degrees=timbre.hue+[8,-12,-7,13,-6,21][i]*timbre.pads;
+ const shifted=tintPalette(p,degrees*strength*PI/(180*2.9));
+ shifted[4]=p[4];return shifted
+}
+// Tie individual note tails to the same moving anchors as the dissolves.
+// Each world projects the notes differently, even while two are in view.
+function playLights(scene,p){
+ const v=timbre;
+ if(!v.strength||(!mix.calligraphy&&!mix.stardust))return;
+ const points=anchors[scene],a=points[0],b=points[1];
+ function project(u,angle,age,pan,site){
+   const q=angle+.25*v.phase+age*.34+.57*v.drift;
+   if(scene===0){
+     const k=.5+.41*cos(q),arch=(.19+.31*u)*sin(q);
+     return [a.x+(b.x-a.x)*k-(b.y-a.y)*arch,a.y+(b.y-a.y)*k+(b.x-a.x)*arch]
+   }
+   if(scene===1||scene===2){
+     const c=points[site],r=.095+.19*u+.042*age;
+     return [c.x+cos(q)*r,c.y+sin(q)*r-(scene===2?.13*age:0)]
+   }
+   if(scene===4){
+     const x=sin(q)*min(w/(2*R)*.87,1.08)+pan*.16;
+     return [x,-.05-.62*u+.11*cos(q)-age*.035]
+   }
+   const r=(scene===3?.232:.44)+u*(scene===3?.13:.49)+age*.044;
+   const x=r*cos(q),y=r*sin(q);
+   return [a.x+x,a.y+(scene===3?y:y*.4-.22*x)]
+ }
+ const gain=v.strength;
+ if(mix.calligraphy){
+   for(const e of v.notes){
+     const {age,n,azimuth,pan}=e;
+     const light=gain*e.power*(1-age/3.3)**2;
+     if(light<.016)continue;
+     const trail=new Path2D(),steps=detail===2?7:13;
+     let x,y;
+     for(let j=0;j<=steps;j++){
+       const behind=min(age,.78)*(1-j/steps);
+       [x,y]=project(n,azimuth-.18*behind,age-behind,pan,e.site);
+       if(j)trail.lineTo(x,y);else trail.moveTo(x,y)
+     }
+     trace(trail,p[3],.018,.24*light);
+     trace(trail,p[4],1.27/R,.88*light);
+     const r=.005+.0075*exp(-age*4);
+     glow(x,y,r*8,p[3],.85*light);glow(x,y,r*3.3,p[4],light);
+     dot(x,y,r,p[4],1.6*light)
+   }
+ }
+ if(mix.stardust)for(const e of v.flashes){
+   const [x,y]=project(e.n,e.n*tau,0,0,Math.floor(3*e.n));
+   const spark=new Path2D(),count=detail===2?5:10;
+   for(let k=0;k<count;k++){
+     const theta=tau*k/count+e.n*4,dx=cos(theta),dy=sin(theta);
+     const r=(.006+.11*(1-exp(-e.age*4)))*(.84+.25*sin(41*k));
+     spark.moveTo(x+dx*r,y+dy*r);spark.lineTo(x+dx*r*1.27,y+dy*r*1.27)
+   }
+   trace(spark,p[2],1.53/R,gain*e.power*(1-e.age/.66)**2)
+ }
+}
+
 const voices={kick:0,body:0,snap:0,air:0,song:0,pitch:.5};
 const responseKeys=['kick','body','snap','air','song','pitch'];
 const ear={
@@ -1979,9 +2133,15 @@ function drawMagnetism(p){
  const tall=clamp((h/w-.73)*1.6);
  // A bass note gathers the poles, the attack sends a pulse down the lines.
  const gather=.5+.5*cos(time*.69);
- const sep=.461+.254*gather+.051*shape.breath+.025*feel.beat-.065*feel.build+.082*feel.drop
+ // The dipole can open into broad fans or wind into a counter-rotating braid.
+ // Both end at the same two poles, even halfway through a change of theme.
+ const {variant,axis,drift:lace,bass,drums,lead,pads,pitch}=timbre;
+ const braid=variant*variant*(3-2*variant),furl=.86*braid;
+ const whirl=1.23*sin(.3*time)+.21*(pitch-.5)*lead;
+ const mass=.89+.26*lace;
+ const sep=(.461+.254*gather)*mass-.027*bass+.051*shape.breath+.025*feel.beat-.065*feel.build+.082*feel.drop
    -.094*voices.body+.028*voices.kick;
- const skew=.51*sin(.51*time)+.24*(feel.signature-.5)+.26*lens.x+.25*(voices.pitch-.5)*voices.song;
+ const skew=.14*(lace-.5)+.51*sin(.51*time)+.24*(feel.signature-.5)+.26*lens.x+.25*(voices.pitch-.5)*voices.song;
  const cs=cos(skew),sn=sin(skew),elev=.18*cos(.374*time)+.15*lens.y;
  const ce=cos(elev),se=sin(elev),focal=.225+.068*lens.push;
  const twist=.75*sin(time*.77)+.54*motion.curl+.19*shape.breath+.075*mid+.053*feel.half+.28*voices.song;
@@ -1998,7 +2158,8 @@ function drawMagnetism(p){
  const trails=Array.from({length:4},()=>new Path2D());
  const distant=detail===2?4:5;
  ctx.save();
- const roll=-.09+drift*.62+1.46*tall+.16*sin(time*.28)+.125*lens.y,scale=1-.19*tall;
+ const roll=-.09+drift*.62+1.46*tall+.16*sin(time*.28)+.125*lens.y
+      +(axis-.5)*(1.83-.94*tall),scale=1-.19*tall;
  ctx.rotate(roll);ctx.scale(scale,scale);
  for(const {x,y,d,dir,col,charge} of poles){
    anchorWorld(0,dir<0?0:1,scale*(x*cos(roll)-y*sin(roll)),scale*(x*sin(roll)+y*cos(roll)));
@@ -2019,17 +2180,18 @@ function drawMagnetism(p){
      const a=max(.055,min(2.58,shell+q*spread));
      const radius=sep/sin(a),center=cos(a);
      const phi=tilt+q*.39+.25*drift;
+     const torsion=twist*.60+braid*(2.09+.85*lace+.17*pads);
+     const winding=whirl*braid+phi+.15*sin(q*3+time+base)+.07*cos(2*base+time*.64);
+     const pinch=1-furl*(.39+.18*cos(2*a))*(1-.15*pads);
      const ribbon=new Path2D();
      const front=.5+.5*sin(phi-elev);
      const bright=(front*.71+.29)*(.73+.27*cos(time*1.5+base+q*.9));
-     const fast=sin(q*3+time+base),slow=cos(2*base+time*.64);
      // Rotate the sampled arc and its third harmonic by one step per vertex.
      const step=2*a/steps,ds=sin(step),dc=cos(step),d3s=sin(3*step),d3c=cos(3*step);
      let sa=-sin(a),ca=center,sw=sin(time+base-3*a),cw=cos(time+base-3*a);
-     const lean=phi+.15*fast+slow*.07;
      for(let k=0;k<=steps;k++){
-       const ax=radius*sa,rho=radius*(ca-center);
-       const off=lean+(k*step-a)*twist*.6+.26*sw;
+       const ax=radius*sa,rho=radius*(ca-center)*pinch;
+       const off=winding+(k*step-a)*torsion+(.22+.144*lace)*sw;
        const oldS=sa,oldW=sw;
        sa=sa*dc+ca*ds;ca=ca*dc-oldS*ds;
        sw=sw*d3c+cw*d3s;cw=cw*d3c-oldW*d3s;
@@ -2041,7 +2203,7 @@ function drawMagnetism(p){
      }
      const edge=j===0||j===lines-1;
      const col=ring>5?p[5]:fieldColor;
-     const weight=detailGain*(.64+.36*feel.air)*(.98+.24*heat+.18*feel.beat);
+     const weight=(1-.18*braid)*detailGain*(.64+.36*feel.air)*(.98+.24*heat+.18*feel.beat);
      trace(ribbon,col,(edge?1.12:.73)*pen/R,(edge?.34:.19)*weight*bright);
      if(edge)trace(ribbon,col,.019*pen,.035*weight*bright);
      // Two opposing wavefronts travel along the projected curves. A section
@@ -2053,7 +2215,7 @@ function drawMagnetism(p){
        const current=new Path2D();
        current.moveTo(xs[start],ys[start]);
        for(let k=start+1;k<=end;k++)current.lineTo(xs[k],ys[k]);
-       const energy=(.19+.46*(side?voices.snap:voices.kick)+.18*voices.song)*sin(PI*phase)*(.54+.46*front);
+       const energy=(.19+.46*(side?voices.snap:voices.kick)+.18*voices.song+.24*(side?lead:drums))*sin(PI*phase)*(.54+.46*front);
        trace(current,side?p[3]:p[1],.026*pen,.17*energy);
        trace(current,side?p[4]:p[2],1.34*pen/R,energy)
      }
@@ -2098,6 +2260,31 @@ function drawMagnetism(p){
      const phase=time*.74+j*.72,rad=r*(1.1+j*.32);
      orbit.ellipse(0,0,rad*(.26+.13*cos(phase)),rad,.29*dir*sin(phase)+skew*.53,0,tau);
      trace(orbit,col,pen/R,.45-.074*j)
+   }
+   // The outside of each pole carries an expanding bow of luminous dust.
+   // The two edges refract the light, catching opposite parts of the rhythm.
+   const excitation=dir>0?lead:drums,fronts=detail===2?2:4;
+   for(let k=0;k<fronts;k++){
+     const age=(.108*time+.52+.17*dir+k/fronts)%1;
+     const distance=(.09+age*(.71+.33*lace))*d;
+     const reach=distance*(.66+.46*lace+.24*pads);
+     const xx=dir*distance*(.9+.16*bass),turn=.3*reach*sin(whirl+age*4);
+     const slope=dir*reach*(.52+.41*variant);
+     const bow=new Path2D();
+     bow.moveTo(xx-slope,turn-reach);
+     bow.bezierCurveTo(xx+.23*slope,turn-.57*reach,xx+.12*slope,turn+.6*reach,xx-slope,turn+reach);
+     const lit=sin(PI*age)**2*(.13+.16*excitation+.11*pads)*(.4+.6*lace);
+     trace(bow,col,.046*d,lit*.21);trace(bow,k%2?col:warm,pen/R,lit);
+     if(detail<2){
+       const flecks=new Path2D();
+       for(let j=0;j<14;j++){
+         const u=streams[j+38*k],v=1-u;
+         const x=xx+slope*(-v*v*v+.69*v*v*u+.36*v*u*u-u*u*u);
+         const y=turn+reach*(-v*v*v-1.71*v*v*u+1.8*v*u*u+u*u*u);
+         flecks.moveTo(x,y);flecks.lineTo(x+.007*dir,y+.021*(u-.5))
+       }
+       trace(flecks,warm,1.2*pen/R,lit*1.63)
+     }
    }
    const flare=new Path2D();
    flare.moveTo(0,-r*4);flare.lineTo(0,r*4);
@@ -2161,7 +2348,9 @@ function drawMycelium(p){
  const line=(detail===2?1.21:1)*thickness/R;
  ctx.save();
  // Compose upward on tall screens, diagonally on landscape displays.
- const roll=angle+(h>w?-1.08:0);
+ const sym=timbre.variant-.5,lean=timbre.axis-.5;
+ const roll=angle+(h>w?-1.19+.41*lean:.66*lean);
+ const spiral=.83*sym+.18*sin(clock*.39+timbre.phase);
  ctx.rotate(roll);
  for(const site of sites){
    // Shared vertices move once, preserving both sides of every junction.
@@ -2172,8 +2361,16 @@ function drawMycelium(p){
    const curl=.028*voices.song*(.5+voices.pitch);
    for(const v of site.nodes){
      const turn=v.d*curl;
-     v.u=site.x+dx+zoom*(v.x-site.x+v.s*cx+v.c*sx-turn*v.m);
-     v.v=site.y+dy+zoom*(v.y-site.y+v.n*cy+v.m*sy+turn*v.n)
+     // A single warp at each shared vertex sends a spiral through the
+     // colony without separating daughters from their parent filament.
+     const u=v.x-site.x+v.s*cx+v.c*sx-turn*v.m;
+     const y=v.y-site.y+v.n*cy+v.m*sy+turn*v.n;
+     const bend=spiral*v.d*(1.9-site.hue*.53)+.22*lean;
+     const c=cos(bend),b=sin(bend);
+     const span=zoom*(1+.29*lean+.058*timbre.bass);
+     v.u=site.x+dx+.24*sym+(u*c-y*b)*span*(1-.36*lean);
+     v.v=site.y+dy+(site.hue?.34:-.49)*(timbre.drift-.5)
+         +(y*c+u*b)*span*(.94+.65*lean)
    }
    const {u,v}=site.hub;
    anchorWorld(1,sites.indexOf(site),u*cos(roll)-v*sin(roll),u*sin(roll)+v*cos(roll))
@@ -2204,6 +2401,7 @@ function drawMycelium(p){
    glow(o.u,o.v,r*.85,base,.22*lum);
    glow(o.u,o.v,r*.19,base,.43*lum);
    const pulse=((wave+site.phase)%1.28);
+   const cups=new Path2D(),gills=new Path2D();
    for(const arm of site.arms){
      const {nodes,depth,start,end,delta}=arm;
      if((detail===2&&depth>2)||(detail>0&&depth>1&&arm.spark<.23*detail)){arm.front=0;continue}
@@ -2237,6 +2435,25 @@ function drawMycelium(p){
        const radius=(.51+arm.spark*1.16)*(1+.22*feel.quarter+.38*voices.air+.26*bud)*open/R;
        tips.moveTo(x+radius,y);tips.arc(x,y,radius,0,tau);
        if((arm.spark>.94||depth===0)&&detail!==2)glow(x,y,.022+.019*high+.016*voices.air,rim,(.1+.18*bud+.25*voices.air)*lum*open);
+       // Tiny translucent fans open along the terminal tangent of
+       // selected primary branches. The lead voice stirs their gills.
+       if(depth===0&&arm.spark>.45&&detail<2){
+         const bloom=clamp((edge-start)/span*3-1.6)*(.64+.36*bud);
+         const size=r*bloom*(.045+.064*timbre.drift+.042*timbre.lead);
+         const end=nodes[nodes.length-1],last=nodes[nodes.length-2];
+         const a=Math.atan2(end.v-last.v,end.u-last.u)+.24*sin(phase+arm.phase);
+         const spread=.62+.71*timbre.axis+.14*timbre.lead;
+         cups.moveTo(x,y);
+         const rays=detail===0?10:6;
+         for(let k=0;k<=rays;k++){
+           const f=k/rays,b=a+(2*f-1)*spread;
+           const d=size*(.59+.55*sin(PI*f))*(1+.083*cos(k*PI));
+           const tx=x+d*cos(b),ty=y+d*sin(b);
+           cups.lineTo(tx,ty);gills.moveTo(x,y);
+           gills.quadraticCurveTo(x+d*.55*cos(b+.22),y+d*.55*sin(b+.22),tx,ty)
+         }
+         cups.closePath()
+       }
        // A small drifting spore separates from a mature branch and fades
        // back out before the next pass, following the tangent of its tip.
        if(detail!==2&&arm.spark>.8&&edge>=end-.08){
@@ -2268,6 +2485,9 @@ function drawMycelium(p){
    trace(veins[0],base,.016,.057*lum);
    trace(veins[0],rim,1.17*line,.77*lum);
    trace(hairs,base,.79*line,.51*lum);
+   ctx.globalAlpha=clamp(inkLight*lum*(.12+.13*timbre.pads));ctx.fillStyle=rim;ctx.fill(cups);
+   trace(cups,rim,.74*line,.57*lum);
+   trace(gills,p[4],.59*line,(.35+.24*timbre.lead)*lum);
    trace(veins[1],base,.91*line,.72*lum);
    trace(veins[2],rim,.68*line,.56*lum);
    trace(veins[3],base,.58*line,.43*lum);
@@ -2291,7 +2511,8 @@ function drawAbyss(p){
  // A slow descent. Water, the shoal and the closest suspended particles
  // shift at different rates as the eye travels through the column.
  const camX=.135*lens.x,camY=.079*lens.y,approach=lens.push-.5;
- const lightX=.25*sin(time*.22)-.28-.24*camX;
+ const shoal=timbre.axis-.5,flow=timbre.drift-.5;
+ const lightX=.25*sin(time*.22)-.28-.24*camX+.87*shoal;
  const focus=.2+.6*voices.pitch;
  // Fractured surface light, and a drifting column of plankton.
  const height=max(1.2,depthY*1.28);
@@ -2316,6 +2537,29 @@ function drawAbyss(p){
    if(i%7===0)glow(x,y,.016+.019*z,p[1],q*.57);
    dot(x,y,.0011+.004*z,p[2],q)
  }
+ // Two loose currents of tiny silver fish pass behind the bells.
+ // Body and tail pivot around a common joint as they bank into the light.
+ for(let side=-1;side<=1;side+=2){
+   const count=(detail===2?9:21)+side*3;
+   const fish=new Path2D(),glints=new Path2D();
+   const age=(side===1?.105:.081)*time+side*3.9+flow*.83;
+   const center=span*1.24*sin(age),heading=cos(age);
+   const shoalY=side*(.36+.51*shoal)*depthY+.21*cos(age*2.4);
+   for(let i=0;i<count;i++){
+     const z=noise(i+231),lag=noise(i+173)-.5;
+     const x=center+lag*.91+.036*sin(i+time)-camX*.5;
+     const y=shoalY+(.32+.19*flow)*(z-.5)+.09*sin(lag*5+time*.8);
+     const scale=.013+.032*noise(i+451),r=scale*heading;
+     const tail=scale*.24*sin(8*time+i*3);
+     fish.moveTo(x+r,y);fish.quadraticCurveTo(x,y-scale*.42,x-r*.71,y);
+     fish.lineTo(x-r*1.12,y+tail-.22*scale);fish.lineTo(x-r*1.22,y+tail+.24*scale);
+     fish.lineTo(x-r*.71,y);fish.quadraticCurveTo(x,y+scale*.33,x+r,y);
+     if(i%3===0){glints.moveTo(x,y-scale*.16);glints.lineTo(x+r*.64,y-scale*.067)}
+   }
+   ctx.globalCompositeOperation='source-over';op(fish,'#031226',.61);
+   ctx.globalCompositeOperation='lighter';op(fish,p[1],(.115+.102*timbre.pads)*Math.abs(heading));
+   trace(glints,p[2],.97/R,.35+.34*timbre.drums)
+ }
  function jelly(id,x,y,size,tilt,alpha){
    const front=id===0,far=size<.18;
    const d=front?detail:far?3:min(3,detail+1);
@@ -2324,8 +2568,11 @@ function drawAbyss(p){
    const phase=time*(1+.07*id)+id*7.8;
    const swim=2.28*phase,beat=.19*feel.beat+.34*shape.breath+.08*hit+.19*voices.body;
    const crush=.53+.34*sin(swim)+.13*sin(2*swim+.38)-beat*.54;
-   const rad=1.075-.265*crush,tall=.68+.215*crush,ring=.21+.064*sin(phase*.76)+.056*lens.y;
-   const wave=.07*sin(phase*.68)+current,twist=.3*sin(phase*.32)+.18*feel.motif+.34*lens.x;
+   const bell=(timbre.variant-.5)*(front?1:-.77),pulse=timbre.bass;
+   const rad=(1.075-.265*crush)*(1-.32*bell+.045*pulse);
+   const tall=(.68+.215*crush)*(1+.84*bell-.048*pulse);
+   const ring=.21+.064*sin(phase*.76)+.056*lens.y-.075*bell;
+   const wave=.07*sin(phase*.68)+current+.27*flow,twist=.3*sin(phase*.32)+.18*feel.motif+.34*lens.x;
    const rim=id===1||id===4?p[5]:p[1],crown=id===2?p[4]:p[2],inner=id===2?p[1]:p[3];
    const voice=front?voices.kick:id===1?voices.snap:id===2?voices.air:voices.song;
    const luma=alpha*(.91+.13*feel.drop+.08*feel.echo+.16*voice);
@@ -2343,7 +2590,7 @@ function drawAbyss(p){
    const hairs=[39,26,18,10][d],steps=[53,39,31,20][d];
    for(let j=-4;j<hairs;j++){
      const arm=j<0,angle=j*2.399+twist;
-     const stretch=arm?1.14+.48*noise(j):1.36+1.72*noise(j+88);
+     const stretch=(arm?1.14+.48*noise(j):1.36+1.72*noise(j+88))*(1+.45*bell);
      const start=arm?(j+2.5)*.208:rad*cos(angle)*.94;
      const baseY=arm?-.22:ring*sin(angle);
      const path=new Path2D(),seam=arm?new Path2D():null;
@@ -2408,6 +2655,23 @@ function drawAbyss(p){
      const strength=(.6+.4*cos(a*12))*(.31+.69*face)*(.9+.18*litSide*cos(a));
      filament(line,j%3===0?inner:crown,.61+.63*strength,.13+.39*strength)
    }
+   // Four curved horseshoes inside each moon jelly rotate in perspective.
+   if(d<3){
+     const sacs=new Path2D(),light=new Path2D();
+     for(let j=0;j<4;j++){
+       const a=j*.5*PI+twist+.25*sin(phase*.53);
+       for(let k=0;k<=22;k++){
+         const b=(k/22-.5)*4.77,rr=.285+.178*cos(b),arc=.138*sin(b);
+         const x=rad*(rr*cos(a)-arc*sin(a));
+         const y=-.46*tall+(.11+ring)*(rr*sin(a)+arc*cos(a))+.09*tall*cos(b);
+         if(!k)sacs.moveTo(x,y);else sacs.lineTo(x,y);
+         if(k===9)light.moveTo(x,y);else if(k>9&&k<15)light.lineTo(x,y)
+       }
+     }
+     filament(sacs,inner,5.8,.089+.12*timbre.lead);
+     filament(sacs,p[4],1,.4+.33*timbre.lead);
+     filament(light,crown,1.46,.66)
+   }
    // Luminous folds undulate around the scalloped opening.
    const arcs=[16,11,8,6][d],points=[131,102,74,52][d];
    for(let j=0;j<arcs;j++){
@@ -2433,9 +2697,10 @@ function drawAbyss(p){
    jelly(4,.52*side,.38+.61*vertical,.093,-.27,.32);
    jelly(5,.82*side,.16+.53*vertical,.062,-.42,.29)
  }
- jelly(1,-.91*side,.14+.44*vertical,.245,.44,.76);
- jelly(2,1.02*side,-.34-.84*vertical,.207,-.4,.67);
- jelly(0,.075-.06*vertical,-.177-.045*vertical,.454+.024*feel.signature,-.21,1);
+ jelly(1,(-.91+.35*shoal)*side,.14+.44*vertical-.64*flow,.245+.082*flow,.44+.48*flow,.76);
+ jelly(2,(1.02+.39*shoal)*side,-.34-.84*vertical+.61*flow,.207-.09*flow,-.4+.47*flow,.67);
+ jelly(0,(.075+.63*shoal-.06*vertical)*side,-.177-.045*vertical+.18*flow,
+   .444+.024*feel.signature+.075*flow,-.19+.41*shoal,1);
  // Near, out-of-focus backscatter.
  if(detail<2)for(let i=0;i<17;i++){
    const f=(noise(i+720)+time*(.012+.027*noise(i+43)))%1;
@@ -2454,10 +2719,12 @@ function drawCathedral(p){
  const light=1+.46*motion.light,stroke=(1+.52*motion.width)/R;
  const [blue,sky,mint,rose,gold,violet]=p;
  // Aim back toward the rose as the viewer moves off the nave's centerline.
- const van=.119+.03*sin(tide*.43)+.042*f.build-.045*f.drop+.079*lens.y;
- const lateral=.046*sin(tide*.32)+.055*motion.curl+.149*lens.x;
+ const {variant,axis,drift:glass,bass:pedal,drums,lead,pads,pitch}=timbre;
+ const van=.119+.20*(axis-.5)+.03*sin(tide*.43)+.042*f.build-.045*f.drop+.079*lens.y;
+ const lateral=.205*(glass-.5)+.046*sin(tide*.32)+.055*motion.curl+.149*lens.x;
  const depth=t*.145+tempo*.099+.41*lens.push,steps=Math.floor(depth),stride=.43;
- const end=.332+.022*sin(.39*tide)+bass*.026+.049*(lens.push-.5);
+ const vault=1.47+.74*axis,peakLift=.19*(axis-.5);
+ const end=.301+.074*variant+.022*sin(.39*tide)+bass*.026+.049*(lens.push-.5);
  const melody=voices.pitch,spiral=tide*2.34+melody*2.4;
  const fill=(path,c,a)=>{ctx.fillStyle=c;ctx.globalAlpha=clamp(a*inkLight*light);ctx.fill(path)};
  const line=(path,c,n,a)=>trace(path,c,n*stroke,a*light);
@@ -2475,9 +2742,9 @@ function drawCathedral(p){
  }
  const cameraX=.067*sin(tide*.2)+.068*lens.x;
  ctx.save();ctx.translate(cameraX,van);
- const foot=.74,top=-1.83,shoulder=-.45;
+ const foot=.74,top=-vault,shoulder=-.45;
  // Far wall and its short lancets.
- const ox=-lateral*end,cy=-.627*end;
+ const ox=-lateral*end,cy=-(.56+.166*axis)*end;
  anchorWorld(3,0,ox+cameraX,cy+van);
  glow(ox,cy,.92,blue,.31+.34*bass);glow(ox,cy,.505,violet,.18+.55*gleam);
  for(let k=-3;k<=3;k++){
@@ -2489,18 +2756,40 @@ function drawCathedral(p){
    line(poly(x,(H-.29)*end,x,foot*end),gold,.65,.52)
  }
  // Tracery in the rose window, made from overlapping almond-shaped panes.
- const radius=end*(.664+.041*sin(tide)+.055*bass);
+ const radius=end*(.519+.245*variant+.032*sin(tide)+.049*bass+.035*pads);
+ // Graduated pipes flank the oculus. Each catches a different harmonic
+ // and recedes with the back wall, never overlapping the central glass.
+ for(const side of [-1,1]){
+   const n=detail===2?6:9,inner=radius*1.094,step=max(.012*end,(.987*end-inner)/n);
+   const spacing=clamp(step*R*.61);
+   for(let i=0;i<n;i++){
+     const u=(i+.5)/n,x=ox+side*(inner+step*u*n),width=step*.39;
+     const crown=cy-end*(.11+.52*u+.12*glass*cos(7*u+tide*.48+side));
+     const base=.37*end+.14*u*end;
+     const key=clamp(1-5*Math.abs(u-(side>0?pitch:1-pitch)));
+     const lit=(.28+.21*pads+key*(.14+.43*lead)+.08*sin(tide*2+u*9))*spacing;
+     const pipe=poly(x-width,base,x-width,crown+.044*end,x+width,crown,x+width,base);
+     fill(pipe,i%2?sky:gold,.18*lit);line(pipe,gold,.79,.56*lit);
+     line(poly(x,crown+.055*end,x,base),mint,.68,.47*lit);
+     dot(x,crown+.033*end,width*.7,gold,lit);
+     if(key>.2)glow(x,crown,.056,side>0?mint:rose,key*.27*lead*spacing)
+   }
+ }
  ctx.save();ctx.translate(ox,cy);
  ctx.globalCompositeOperation='source-over';fill(ring(0,0,radius*1.045),'#080e22',.65);
  ctx.globalCompositeOperation='lighter';
  for(let j=0;j<5;j++)line(ring(0,0,radius*[.25,.595,.91,.985,1.06][j]),j%2?sky:gold,j===3?1.9:.77,j===2?.34:.72);
  const count=14,delta=tau/count;
- ctx.rotate(.19*sin(tide*.63)+.5*f.signature+.2*motion.curl);
+ const rotation=.19*sin(tide*.63)+.5*f.signature+.2*motion.curl+.37*glass;
+ ctx.rotate(rotation);
  for(let j=0;j<count;j++){
    const angle=j*delta,lit=.5+.5*cos(angle*3-tide*2),c=j%2?rose:sky;
-   const arc=pow(.5+.5*cos(2*angle-spiral),5),bloom=arc*(.24+.56*voices.song+.28*voices.snap);
-   const a=poly(.15*radius,0);a.bezierCurveTo(.33*radius,-.17*radius,.72*radius,-.12*radius,.958*radius,0);
-   a.bezierCurveTo(.72*radius,.12*radius,.33*radius,.17*radius,.15*radius,0);
+   const arc=pow(.5+.5*cos(2*angle-spiral),5),bloom=arc*(.24+.56*voices.song+.28*voices.snap)
+     +lead*pow(.5+.5*cos(angle-rotation-pitch*tau),10)*.53;
+   const aperture=.14+.207*glass,neck=.061+.104*(1-glass);
+   const reach=.86+.112*(j%2?variant:1-variant);
+   const a=poly(.15*radius,0);a.bezierCurveTo(.33*radius,-aperture*radius,.72*radius,-neck*radius,reach*radius,0);
+   a.bezierCurveTo(.72*radius,neck*radius,.33*radius,aperture*radius,.15*radius,0);
    fill(a,c,.12+.23*lit+.15*bass+.54*bloom);line(a,gold,.79,.41+.34*gleam);
    const b=poly(.21*radius,0,.54*radius,.069*radius,.8*radius,0,.54*radius,-.069*radius);b.closePath();
    fill(b,j%2?violet:blue,.26+.44*bloom);line(b,mint,.59,.5+.33*bloom);
@@ -2518,6 +2807,22 @@ function drawCathedral(p){
  dot(ox,cy,radius*.044,gold,.88);
  // Tile seams lead to the vanishing point. Ripples break up the reflection.
  const far=foot*end;
+ // Glass reflected behind the floor plane ripples down the center aisle.
+ const ripples=[84,56,36][detail];
+ for(let k=0;k<ripples;k++){
+   const u=(k+.5)/ripples,r=.18+.82*((k*.618034)%1);
+   const angle=u*tau+rotation+delta*sin(k*10.3)*.29;
+   const dep=2*far-cy-radius*r*sin(angle),plane=dep-far;
+   const shift=.028*sin(67*dep+tide*1.43)+.011*sin(172*dep-tide*3.2);
+   const x=ox+radius*r*cos(angle)+shift*plane;
+   const dy=.012*sin(34*dep+tide+.71*k),y=dep+dy;
+   const len=(.011+.068*r)*(.56+.32*cos(7.7*k+3*tide));
+   const bright=pow(.5+.5*cos(2*(angle-rotation)-spiral),3);
+   const color=k%7===0?gold:k%2?rose:sky;
+   const glint=poly(x-len,y,x+len,y+dy*.16);
+   const intensity=(.093+.116*glass+.112*pedal+.12*bright*lead)*clamp((.99-y)*7);
+   line(glint,color,1.36,intensity);if(detail<2)line(glint,color,5.4,.27*intensity)
+ }
  for(let j=-8;j<=8;j++){
    const x=j*.125-lateral;
    line(poly(x*end,far,x*1.8,1.8*foot),j%4?blue:sky,j%4?.63:1,j%4?.24:.38)
@@ -2550,18 +2855,18 @@ function drawCathedral(p){
      // A moving pool of color travels from the chancel to the near piers.
      // Keep its phase continuous when a new bay enters the frustum.
      const chase=pow(.5+.5*cos(1.63*z+tide*3.32+.47*side),4);
-     const choir=chase*(.31+.64*voices.song+.37*voices.body);
-     const accent=voices.snap*(.5+.5*cos(phase+spiral));
+     const choir=chase*(.31+.64*voices.song+.37*voices.body+.17*pads);
+     const accent=(voices.snap+.49*drums)*(.5+.5*cos(phase+spiral));
      const c=sin(phase+f.signature*2)>.32?rose:sky;
      const x=factor*B,X=factor*A;
      // Vault ribs, a capital, and the repeated vertical piers.
      const apex=-lateral*B,apexY=top*B;
      const rib=new Path2D();
      rib.moveTo(x,B*foot);rib.lineTo(x,B*shoulder);
-     rib.bezierCurveTo(x,-1.03*B,apex+side*.76*B,-1.47*B,apex,apexY);
+     rib.bezierCurveTo(x,-1.03*B,apex+side*.76*B,(-1.47-peakLift)*B,apex,apexY);
      line(rib,violet,6,.066*power);line(rib,gold,1.32,.54*power);
      const cross=new Path2D();cross.moveTo(x,B*shoulder);
-     cross.bezierCurveTo(x,-1.02*B,side*.67*A,-1.6*midpoint,-lateral*A,top*A);
+     cross.bezierCurveTo(x,-1.02*B,side*.67*A,(-1.6-peakLift)*midpoint,-lateral*A,top*A);
      line(cross,sky,.94,.48*power);
      if(detail<2){
        const crown=new Path2D();crown.moveTo(x-side*.065*B,B*shoulder);
@@ -2579,7 +2884,7 @@ function drawCathedral(p){
        // Two pointed openings under a circular quatrefoil.
        for(let j=0;j<2;j++){
          const center=A+d*(.321+.358*j),l=center-.151*d,r=center+.151*d;
-         const xp=factor*center,tall=-.655*center;
+         const xp=factor*center,tall=-(.56+.17*axis)*center;
          const plate=new Path2D();plate.moveTo(factor*l,l*.438);plate.lineTo(factor*l,-.345*l);
          plate.quadraticCurveTo(factor*l,-.554*l,xp,tall);plate.quadraticCurveTo(factor*r,-.554*r,factor*r,-.345*r);
          plate.lineTo(factor*r,r*.438);plate.closePath();
@@ -2671,7 +2976,8 @@ function drawAurora(p){
  const drift=.3*sin(.64*clock)+.52*motion.curl-.11*lens.x;
  const note=voices.pitch-.5,veil=voices.song,seam=voices.snap;
  const lensShift=.12*lens.x, breath=voices.body;
- const inlet=.15-lensShift*.24;
+ const inlet=.15-lensShift*.24+.65*(timbre.axis-.5);
+ const season=timbre.variant-.5,wind=timbre.drift-.5;
  const power=.91+.12*breath+.11*voices.kick+.1*feel.beat+.22*feel.drop;
  const mixHex=(hex,other,f)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*(1-f)+parseInt(other.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');
  const mint=mixHex('#5dffb8',p[2],.62),ice=mixHex('#28e9ed',p[1],.74),
@@ -2686,13 +2992,43 @@ function drawAurora(p){
  const line=(horizon-.024)/.26;
  glow(-.45,line,2.7,p[0],.41);glow(inlet,line,1.25,rose,.32+.14*breath);glow(.61,line,2.1,ice,.14);
  ctx.restore();
+ // The moon slides behind the curtains. Project its terminator as a
+ // half-ellipse between the poles to keep the crescent inside the disk.
+ const moonX=(timbre.axis*1.9-.92)*min(1,w/(2.9*R))-.21*lensShift;
+ const moonY=-.515+.19*wind+.032*sin(clock*.27)-.24*clamp(h/(2*R)-1);
+ const radius=.056+.069*timbre.drift+.008*timbre.pads;
+ ctx.save();ctx.translate(moonX,moonY);ctx.rotate(-.52+.72*season);
+ glow(0,0,radius*4.8,rose,.18+.16*timbre.pads);
+ glow(0,0,radius*2.1,ice,.21);
+ const limb=new Path2D(),shadow=new Path2D();
+ shadow.arc(0,0,radius,0,tau);
+ ctx.globalCompositeOperation='source-over';fill(shadow,'#0a142b',.78);
+ ctx.globalCompositeOperation='lighter';
+ limb.arc(0,0,radius,-PI*.5,-1.5*PI,true);
+ const lit=radius*(1.62*timbre.variant-.77);
+ limb.ellipse(0,0,Math.abs(lit),radius,0,.5*PI,lit<0?1.5*PI:-PI*.5,lit>=0);
+ limb.closePath();
+ const silver=ctx.createLinearGradient(-radius,-radius,radius,radius);
+ silver.addColorStop(0,p[4]);silver.addColorStop(.47,p[4]+'bd');silver.addColorStop(1,rose+'6a');
+ fill(limb,silver,.69);trace(limb,p[2],1.05/R,.58);trace(shadow,p[2],.7/R,.26);
+ if(detail===0){
+   ctx.clip(limb);
+   const plains=new Path2D();
+   for(let j=0;j<38;j++){
+     const a=salt(819+j)*tau,d=radius*(.22+.65*salt(j*67));
+     const r=radius*(.016+.124*salt(j+82)**3),x=d*cos(a),y=d*sin(a);
+     plains.moveTo(x+r,y);plains.arc(x,y,r,0,tau)
+   }
+   ctx.globalCompositeOperation='source-over';fill(plains,p[0],.21)
+ }
+ ctx.restore();
  const strip=(layer)=>{
    const near=layer===0,distant=layer===2;
    const count=(near?[390,294,192]:[264,192,134])[detail];
    const phase=clock*(near?.73:-.54)+layer*2.72+feel.motif;
    const depth=near?1:distant?.21:.53;
-   const lean=drift+(near?.25:-.52)+.32*sin(.7*phase);
-   const converge=.31+.046*lens.push;
+   const lean=drift+(near?.25:-.52)+.32*sin(.7*phase)+.82*wind;
+   const converge=.31+.046*lens.push+.28*season;
    const root=.025-lens.y*.04*depth,span=1+.052*lens.push*depth;
    const strength=(near?1:distant?.29:.72)*power;
    const c=near?mint:distant?p[0]:ice;
@@ -2702,7 +3038,8 @@ function drawAurora(p){
    // costs bounded. Sub-pixel striations have persistent, seeded positions.
    let grad,oldX,oldY,oldZ,oldTop,reflected=[];
    for(let i=0;i<=count;i++){
-     const a=i/count,q=4.8*(a-.5),u=q*(near?2.9:3.6)+phase;
+     const a=i/count,q=4.8*(a-.5);
+     const u=q*((near?2.9:3.6)+1.43*season)+phase+.81*wind;
      const twist=sin(u*.56+.48*phase)+.48*sin(u*1.9+.34*phase)+.13*sin(4*u+.23*phase);
      // Draw every column from the same vanishing point. The ray order
      // stays monotone through a fold, avoiding rectangular additive seams.
@@ -2710,7 +3047,7 @@ function drawAurora(p){
        .014*sin(4*u+.23*phase)-lensShift*depth;
      const songWave=sin(u*1.48+phase*.54+2*note);
      const dx=(lean-axis)*converge;
-     const y=(near?-.065:distant?.246:.115)+(.16+.044*mid)*sin(u+.53*twist)+.068*twist+
+     const y=(near?-.065:distant?.246:.115)+(.151+.044*mid+.138*wind+.03*timbre.pads)*sin(u+.53*twist)+.068*twist+
        .022*sin(u*3+phase)+.005*sin(u*8+clock*1.2)+.11*q*sin(layer*2.4+.8)-.07*feel.build
        +root-.044*breath+veil*(.031*songWave-.13*note);
      const x=axis-y*dx;
@@ -2720,7 +3057,7 @@ function drawAurora(p){
        if(i===count-third)anchorWorld(4,2,x,y)
      }
      const wisp=.55+.45*sin(2.4*u+.85*clock+twist);
-     const z=height*(.79+.32*wisp+.16*sin(.7*u)+.14*high);
+     const z=height*(.79+.32*wisp+.16*sin(.7*u)+.14*high+.29*season+.115*timbre.pads);
      const fold=.5+.5*cos(1.9*u+.34*phase);
      const shine=.5+.5*cos(6*u+1.4*clock);
      const spark=voices.air*pow(shine,5);
@@ -2757,20 +3094,31 @@ function drawAurora(p){
  if(detail<2)strip(2);
  const streams=strip(1).concat(strip(0));
  // Layered snow ridges. The water picks up narrow, broken bands of color.
- const ridge=(l,x)=>horizon+.004-(.12+.16*l)*(1+lens.push*(.085-.025*l))*pow(min(1,Math.abs(x-.15)),.7)
-    *(.61+.24*sin(7*x+3*l)+.115*cos(19*x+.72*l)+.05*sin(42*x)+.03*sin(131*x));
+ const ridge=(l,x)=>horizon+.004-(.12+.16*l)*(1+lens.push*(.085-.025*l)+.66*season)
+    *pow(min(1,Math.abs(x-inlet)),.7)*(.61+.24*sin(7*x+3*l+wind)+.115*cos(19*x+.72*l)+.05*sin(42*x)+.03*sin(131*x));
  for(let l=2;l>=0;l--){
    const path=new Path2D(),edge=new Path2D(),steps=detail===2?240:560;
+   // The moon-facing slopes catch the cold sky on their broken facets.
+   // Reuse the actual ridge samples for a seamless snow line.
+   const facets=l===2&&detail<2?new Path2D():null;
+   let oldX,oldY;
    path.moveTo(-wide,horizon+.004);
    for(let i=0;i<=steps;i++){
      const u=(i/steps*2-1)*wide,x=u-lensShift*(1.23-.48*l),y=min(horizon,ridge(l,u)+.009*salt(i+l*390));
      path.lineTo(x,y);
-     if(!i)edge.moveTo(x,y);else edge.lineTo(x,y)
+     if(!i)edge.moveTo(x,y);else edge.lineTo(x,y);
+     if(facets&&i&&y<horizon-.15&&(y-oldY)*(moonX-x)>0){
+       const light=min(.069,Math.abs(y-oldY)*3.7);
+       facets.moveTo(oldX,oldY);facets.lineTo(x,y);
+       facets.lineTo(x+.047*(salt(i*9)-.5),y+light*(.42+.86*salt(i*3)));facets.closePath()
+     }
+     oldX=x;oldY=y
    }
    path.lineTo(wide,horizon+.004);path.closePath();
    ctx.globalCompositeOperation='source-over';
    fill(path,['#040a19','#09122a','#121935'][l],.94);
-   ctx.globalCompositeOperation='lighter';trace(edge,l===2?p[2]:p[0],.004,.11+.05*l)
+   ctx.globalCompositeOperation='lighter';trace(edge,l===2?p[2]:p[0],.004,.11+.05*l);
+   if(facets)fill(facets,p[2],.23+.15*timbre.pads)
  }
  const water=new Path2D();water.rect(-wide,horizon,wide*2,3);
  ctx.globalCompositeOperation='source-over';fill(water,'#030818',1);ctx.globalCompositeOperation='lighter';
@@ -2790,6 +3138,17 @@ function drawAurora(p){
    ctx.restore()
  }
  ctx.restore();
+ // Break the moonlight into rippled highlights. The longer waves
+ // toward the camera catch a little more light on bass accents.
+ const glints=new Path2D();
+ for(let j=0;j<72-detail*21;j++){
+   const depth=.006+.65*salt(713+j)**2,y=horizon+depth;
+   const ripple=sin(depth*54+clock*2.5+.35*timbre.bass);
+   const x=moonX+depth*(.34*moonX+.51*(salt(165+j)-.5))+.022*ripple;
+   const r=(.003+.064*depth)*(.73+.31*ripple)*(.42+.86*salt(84+j));
+   glints.moveTo(x-r,y);glints.lineTo(x+r,y+.001*ripple)
+ }
+ trace(glints,p[4],1.25/R,.18+.13*timbre.bass+.19*timbre.lead);
  const spans=[6,5,4][detail];
  for(let i=0;i<streams.length;i++){
    const [x,y,z,light]=streams[i];
@@ -2810,15 +3169,21 @@ function drawAurora(p){
 // bound halo. Stars on independent circular orbits slip through the gas.
 function drawCosmos(p){
  const f=feel,clock=t+.33*shape.clock,spin=clock*.127-1.03;
+ const {variant,axis,drift,bass,drums,lead,pads,pitch}=timbre;
+ // A change in the pitch angle must affect all four populations together:
+ // gas, star clusters, emission filaments and the dust that occludes them.
+ const wind=(variant-.5)*3.41,bar=.38*(drift-.5);
+ const winding=j=>wind*field.waves[j>>2]+bar*field.waves[(j>>2)+1];
+ const inclination=.44*(axis-.5),armPhase=spin+1.68*(drift-.5);
  // Pan the viewpoint through the stellar halo rather than sliding the disk.
  const orbit=.2*lens.x,advance=lens.push,dolly=.145+.066*advance;
  const note=voices.pitch-.5,melody=voices.song;
- const roll=-.29+.138*sin(.107*clock)+.24*(f.motif-.5)+.106*lens.x;
- const tilt=max(.23,min(.82,.50+.127*sin(.135*clock+.27)+.17*(f.signature-.5)+
+ const roll=-.21+(drift-.5)*1.17+.138*sin(.107*clock)+.24*(f.motif-.5)+.106*lens.x;
+ const tilt=max(.155,min(.92,.50+inclination+.127*sin(.135*clock+.27)+.17*(f.signature-.5)+
    .05*motion.curl+.122*lens.y+.045*note*melody));
  const up=Math.sqrt(1-tilt*tilt),pulse=.82+.18*voices.body+.125*voices.kick+.1*f.beat+.15*f.drop;
  const breath=1+.017*low+.018*f.beat+.078*f.drop+.075*advance;
- const warp=.064+.018*mid+.046*f.build+.035*motion.curl+.034*melody;
+ const warp=.029+.074*variant+.018*mid+.046*f.build+.035*motion.curl+.034*melody;
  const brightness=.86+.12*heat+.22*f.echo,strokeScale=1+.4*motion.width;
  const q=detail,scale=min(.99,.60+w/h*.22);
  const colors=['#ffca8a',p[1],p[5],'#9dbeff','#ff608c',p[2],'#fff0d5'];
@@ -2828,6 +3193,7 @@ function drawCosmos(p){
    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
    const noise=()=>rand()+rand()+rand()-1.5;
    field=drawCosmos.field=new Float32Array(5400*8);
+   field.waves=new Float32Array(5400*2);
    for(let i=0;i<5400;i++){
      const j=i*8,arm=i%2;
      const r=.06+rand()*1.53,spur=rand()<.28;
@@ -2835,6 +3201,7 @@ function drawCosmos(p){
        +(spur?.54+.17*sin(r*9):0)+.074*sin(r*14+arm*3);
      const cloud=noise(),thick=.044+.115*r;
      field[j]=r;field[j+1]=angle;
+     field.waves[2*i]=Math.log((r+.105)/1.32);field.waves[2*i+1]=sin(4.5*r);
      field[j+2]=cloud*thick;field[j+3]=noise()*thick*.67;
      field[j+4]=rand();field[j+5]=rand()*tau;
      field[j+6]=rand();field[j+7]=noise()
@@ -2857,22 +3224,53 @@ function drawCosmos(p){
    trace(cross,col,.73/R,lux*.63)
  }
  ctx.save();
- const coreX=-.056*lens.x,coreY=-.039*lens.y;
+ const coreX=-.056*lens.x+.116*(.5-drift),coreY=-.039*lens.y+.084*(.5-variant);
  anchorWorld(5,0,coreX,coreY);
  ctx.translate(coreX,coreY);
  ctx.rotate(roll);ctx.scale(scale*breath,scale*breath);
  ctx.save();ctx.scale(1,tilt);
  glow(0,0,1.7,p[0],.16);glow(0,0,1.04,p[5],.115);
  glow(0,0,.58,'#ff7b5e',.083*pulse);ctx.restore();
+ // Tapered streams leave opposite sides of an inclined nucleus.
+ // Their apparent lengths and curvature follow the same projection as the disk.
+ const jetPower=clamp(1.3-1.84*axis)*(.35+.51*pads+.20*bass);
+ if(jetPower>.02)for(const dir of [-1,1]){
+   const lean=.11+.145*(drift-.5),strands=[13,9,5][q],segments=q===2?22:38;
+   const size=.55+.42*variant+.094*pads;
+   const end=dir*size*up;
+   const plume=ctx.createLinearGradient(0,0,0,end);
+   plume.addColorStop(0,p[4]);plume.addColorStop(.31,p[2]);plume.addColorStop(.72,p[1]+'67');plume.addColorStop(1,p[0]+'00');
+   for(let i=0;i<strands;i++){
+     const theta=i*2.39996323;
+     const filament=new Path2D();
+     for(let j=0;j<=segments;j++){
+       const u=j/segments,helix=theta+12*u-1.48*clock;
+       const spread=u*(.021+.057*u+.021*cos(18*u-.87*clock));
+       const bend=dir*lean*u*u*sin(4*u-.15*clock);
+       const alt=-dir*size*u;
+       const front=spread*sin(helix),perspective=1/(1-dolly*(front*up+alt*tilt));
+       const xx=(bend+spread*cos(helix)) *perspective,yy=(front*tilt-alt*up)*perspective;
+       if(j)filament.lineTo(xx,yy);else filament.moveTo(xx,yy)
+     }
+     const lux=jetPower*(.68+.32*sin(theta+clock))*(13/strands);
+     trace(filament,plume,.036,.042*lux);trace(filament,plume,1.06/R,.31*lux)
+   }
+   for(let k=0;k<6;k++){
+     const u=(k/6+.16*clock)%1;
+     const d=1/(1+dolly*dir*size*u*tilt);
+     const x=dir*lean*u*u*sin(4*u-.15*clock)*d;
+     glow(x,end*u*d,.125+.08*u,p[1],jetPower*sin(PI*u)*(.23+.26*drums))
+   }
+ }
  // Emission clouds and stellar nurseries, clustered around the gas lanes.
  const clouds=[156,132,86][q];
  for(let i=0;i<clouds;i++){
-   const j=i*8,r=field[j],a=field[j+1]+spin,seed=field[j+5];
+   const j=i*8,r=field[j],a=field[j+1]+armPhase+winding(j),seed=field[j+5];
    project(r+field[j+2],a,field[j+3]);
    const size=(.06+.192*field[j+4]+.07*r)*z;
-   const chord=clamp(1-3*Math.abs(.36+.92*voices.pitch-r));
+   const chord=clamp(1-3*Math.abs(.36+.92*(voices.pitch*.44+pitch*.56)-r));
    const weight=(.084+.074*field[j+6]+.028*sin(.32*clock+seed))*(166/clouds)*
-     brightness*clamp(r*2.7-.38)*(1+.48*chord*melody);
+     brightness*clamp(r*2.7-.38)*(1+chord*(.48*melody+.45*lead));
    glow(x,y,size,r<.41?'#ff9359':i%7===0?'#ff2763':i%3===1?p[5]:p[0],weight)
  }
  // Rippled strands wrap each cloud. Combine three spatial frequencies,
@@ -2884,8 +3282,8 @@ function drawCosmos(p){
    const path=new Path2D(),spur=i%7<2;
    for(let k=0;k<=steps;k++){
      const u=k/steps,r=start+u*span;
-     const a=arm*PI-3.4*Math.log((r+.105)/1.32)+.2*arm*sin(r*5)
-       +(spur?.54+.17*sin(r*9):0)+.074*sin(r*14+arm*3)+spin;
+     const a=arm*PI+(wind-3.4)*Math.log((r+.105)/1.32)+bar*sin(4.5*r)+.2*arm*sin(r*5)
+       +(spur?.54+.17*sin(r*9):0)+.074*sin(r*14+arm*3)+armPhase;
      const rough=.024*sin(r*33+seed+.32*clock)+.013*sin(r*57+seed*6-.62*clock)+.004*sin(r*191+seed*13+clock);
      project(r+(.067+.08*r)*shift+rough,a,
        .042*sin(12*r+seed+.27*clock)+.018*sin(29*r+shift*18-.18*clock));
@@ -2904,7 +3302,7 @@ function drawCosmos(p){
    const j=i*8,r=field[j],seed=field[j+5],l=field[j+6],v=field[j+4];
    const free=i%7===2||i%7===4;
    const alpha=free?seed+clock*.165/Math.sqrt(.04+r*r*r):
-     field[j+1]+spin+.053*sin(clock*.31+seed);
+     field[j+1]+armPhase+winding(j)+.053*sin(clock*.31+seed);
    project(r+field[j+2]*(free?1.42:1),alpha,field[j+3]*(free?3:1));
    const group=r<.39?0:v<.42?1:v<.69?2:v<.82?3:v<.9?4:5;
    const size=l>.944?2:l>.58?1:0;
@@ -2940,7 +3338,7 @@ function drawCosmos(p){
  }
  // Foreground extinction cuts through the stacked light. Keep a small
  // luminous nucleus within a warm bulge, so loud passages retain structure.
- const core=1+.105*voices.body+.068*voices.kick+.125*f.drop+.06*f.build;
+ const core=1+.105*voices.body+.068*voices.kick+.125*f.drop+.06*f.build+.078*bass;
  const absorb=(radius,lux)=>{
    ctx.globalCompositeOperation='source-over';
    glow(0,0,radius,'#100d25',lux);
@@ -2959,8 +3357,8 @@ function drawCosmos(p){
    const arm=i%2,seed=i*2.34,dr=i*.005,shadow=new Path2D();
    for(let j=0;j<=68;j++){
      const r=.078+1.16*j/68;
-     const a=arm*PI-3.4*Math.log((r+.105)/1.32)+.2*arm*sin(r*5)+
-       .074*sin(r*14+arm*3)+spin-.14;
+     const a=arm*PI+(wind-3.4)*Math.log((r+.105)/1.32)+bar*sin(4.5*r)+.2*arm*sin(r*5)+
+       .074*sin(r*14+arm*3)+armPhase-.14;
      project(r+dr+.011*sin(seed+36*r+clock*.21),a,.012*sin(41*r+seed)-.015);
      if(j)shadow.lineTo(x,y);else shadow.moveTo(x,y)
    }
@@ -2975,7 +3373,34 @@ function drawCosmos(p){
  glow(0,0,.34,'#ffe7ae',.22*pulse);
  ctx.restore();
  flare(0,0,(.047+.018*voices.kick)*core,'#fff2cd',.66);
- ctx.restore()
+ ctx.restore();
+ // Occasionally a nearby moon crosses in front of the more distant light.
+ // Its lit edge always faces the galactic center, even in portrait layouts.
+ const eclipse=clamp(3.4*(drift-.54));
+ if(eclipse>.002){
+   const aspect=min(1.5,w/(2*R)),near=.66+.15*sin(.061*clock);
+   const moonX=aspect*near-.15*lens.x;
+   const moonY=-.54+.129*cos(.113*clock)-.15*lens.y+.16*(axis-.5);
+   const radius=(.092+.119*variant+.017*advance)*min(1,aspect);
+   const alpha=eclipse*eclipse*(3-2*eclipse);
+   const disk=new Path2D();disk.arc(0,0,radius,0,tau);
+   const crescent=new Path2D();
+   crescent.arc(0,0,radius,-PI/2,PI/2);
+   const light=.81-.36*variant;
+   crescent.bezierCurveTo(light*radius*4/3,radius,light*radius*4/3,-radius,0,-radius);
+   ctx.save();ctx.translate(moonX,moonY);
+   ctx.rotate(Math.atan2(coreY-moonY,coreX-moonX));
+   glow(.76*radius,0,radius*2.18,p[1],alpha*(.19+.14*pads));
+   ctx.globalCompositeOperation='source-over';ctx.fillStyle='#050819';
+   ctx.globalAlpha=clamp(alpha*inkLight);ctx.fill(disk);
+   ctx.globalCompositeOperation='lighter';
+   const limb=ctx.createLinearGradient(.42*radius,0,radius,0);
+   limb.addColorStop(0,p[0]+'11');limb.addColorStop(.76,p[1]+'9b');limb.addColorStop(1,p[2]);
+   ctx.fillStyle=limb;ctx.globalAlpha=clamp(alpha*inkLight*.64);ctx.fill(crescent);
+   trace(disk,limb,1.32/R,alpha*.86);trace(disk,limb,radius*.14,alpha*.17);
+   glow(.93*radius,.19*radius,.28*radius,p[4],alpha*(.32+.31*lead));
+   ctx.restore()
+ }
 }
 
 // Each world uses the same low-latency response and passage memory. Crossfades
@@ -3060,7 +3485,9 @@ function paintWorlds(p){
    if(a<.002)return;
    ctx.save();
    inkLight=base*a*(1+.62*motion.light)*(weave?1-.64*m*(1-m):1);
-   landscapes[i](p);
+   const colors=sceneColors(p,i);
+   landscapes[i](colors);
+   playLights(i,colors);
    ctx.restore()
  }
  strokeTone=1+.52*music.tone-.18*music.grain;
@@ -3113,7 +3540,7 @@ let hitCursor=0,hitP95=null;
 const ink=[],motes=[];
 const music={};
 function clearStory(keepMemory=false){
- resetVoices();
+ resetVoices();resetEnsemble(keepMemory);
  clockHits=clockPeak=clockElapsed=shape.beats=0;
  if(!keepMemory)resetShape();
  story.reset();
@@ -3279,7 +3706,7 @@ function express(dt,node,sens){
  if(impulse&&node&&amount>0)story.accent(impulse);
  scoreFrame(dt,node,sens);
  scorePlan(dt,node,sens);
- if(inWorld())moveVoices(dt,node,sens);
+ if(inWorld()){moveVoices(dt,node,sens);readEnsemble(dt,node,sens)}
  const drive=node?amount*clamp((story.energy-.055)*3.1):0;
  const swell=mix.phrases&&node?amount*clamp(max(story.energy,story.recent)*3.1):0;
  const ease=profile==='Ethereal'?1.65:profile==='Percussive'?.78:1;
@@ -4599,12 +5026,16 @@ function compose15(mood,seed,index,controls={},pin=null){
 
 // A small stereo instrument. Each note owns its phase and random stream, so
 // chunk boundaries and offline stem isolation do not change the performance.
-function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
+function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={},version=15){
+ const rich=version===17;
+ const field=rich&&(!solo||solo==='pads')?makeAir17(sampleRate,bpm,mood,seed,controls):null;
+ let voicing=0;
  // Warmth and Space can move at an edit boundary without resetting the room.
  const clamp=(x,defaultValue)=>Number.isFinite(x)?Math.min(1,Math.max(0,x)):defaultValue;
  let warmTarget=clamp(controls.warmth,.5),roomTarget=clamp(controls.space,.5);
  let warmth=warmTarget,space=roomTarget;
  function setControls(next){
+   field?.setControls(next);
    warmTarget=clamp(next.warmth,warmTarget);
    roomTarget=clamp(next.space,roomTarget)
  }
@@ -4634,7 +5065,11 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
    keys:'melody',bell:'melody',felt:'melody',ep:'melody',pluck:'melody',
    bass:'bass',kick:'drums',snare:'drums',hat:'drums'};
  let serial=seed>>>0;
- function reseed(value,skippedNotes=0){
+ function reseed(value,skippedNotes=0,sourceSeed=seed){
+   field?.reseed(value,sourceSeed);
+   // A movement has its own instrument voicing. Remember it at note-on
+   // so held notes retain their sound across the next bar or movement.
+   if(rich)voicing=((sourceSeed>>>8)&65535)/65535-.5;
    serial=(value+Math.imul(0x9e3779b9,skippedNotes))>>>0
  }
  function rand(o){
@@ -4655,7 +5090,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
               name==='felt'?(tide?1.41:.91):name==='ep'?(tide?1.52:.94):name==='pluck'?(tide?1.43:.92):
               name==='cloud'?(tide?2.55:1.57):name==='strings'?(tide?1.85:1.15):0;
    const seconds=name==='kick'?.62:name==='snare'?.42:name==='hat'?min(1.4,d+.092):d+tail;
-   const o={name,v,d,hold:round(d*sr),n:0,end:round(seconds*sr),rnd:q,phase:(q>>>0)/4294967296,
+   const o={name,v,d,voicing,hold:round(d*sr),n:0,end:round(seconds*sr),rnd:q,phase:(q>>>0)/4294967296,
            f:440*2**(((e.note??60)-69)/12)/sr,
            l:Math.sqrt(1-pan),r:Math.sqrt(1+pan),a:1,b:1,c:1,low:0,high:0,detail:null};
    if(name==='pluck'){
@@ -4685,14 +5120,14 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
  let pl,pr,ml,mr,bl,br,dl,dr,trigger;
  const snLow=pole(ember?4300:5400),snHigh=pole(740),hatLow=pole(ember?6000:8800),hatHigh=pole(4340);
  function play(o,j,frames){
-   const {name,v,d,hold,end,f,phase,l,r}=o;
+   const {name,v,d,hold,end,f,phase,l,r,voicing}=o;
    let {n,a,b,c,rnd,low,high}=o;
    const stop=min(frames,j+end-n);
    if(name==='pad'){
      // Slowly drifting unison, with opposite detunes in the two ears.
      const gain=(tide?.153:ember?.104:.122)*v;
      const rise=1/(sr*min(d*.68,tide?.82:ember?.22:.44)),fall=1/(end-hold);
-     const detune=(tide?.0023:ember?.0043:.0031)+phase*.0009;
+     const detune=(tide?.0023:ember?.0043:.0031)+phase*.0009+voicing*.0023;
      for(;j<stop;j++,n++){
        const x=n*f,t=n/sr,breath=s(.14*t+phase);
        const env=gain*gate(n*rise)*gate((end-n)*fall)*(.91+.09*breath);
@@ -4711,7 +5146,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
        const vibrato=.032*gate(t*1.8)*s((4.17+.6*phase)*t+phase);
        const p=x+vibrato+.023*s(.39*t+phase);
        const env=gain*gate(n/attack)*gate((end-n)/(end-hold))*(.9+.1*s(.22*t+phase));
-       const core=.55*read(bowed,p+phase),z=.39*read(bowed,p*1.0047+.22),w=.39*read(bowed,p*.9954+.71);
+       const core=(.55+.18*voicing)*read(bowed,p+phase),z=.39*read(bowed,p*1.0047+.22),w=.39*read(bowed,p*.9954+.71);
        pl[j]+=env*l*(core+w+.23*z);
        pr[j]+=env*r*(core+z+.23*w)
      }
@@ -4729,7 +5164,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
            g.length=round((.147+.232*rand(o))*sr);
            g.n=0;g.x=rand(o);
            const octave=rand(o)<.19;
-           g.f=f*(octave?2:1)*(.991+.018*rand(o));
+           g.f=f*(octave?2:1)*(.991+.018*rand(o)+voicing*.002);
            const side=rand(o)*1.7-.85,level=(.75+.25*rand(o))*(octave?.57:1);
            g.l=level*Math.sqrt(1-side);g.r=level*Math.sqrt(1+side)
          }
@@ -4743,14 +5178,14 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
    }else if(name==='felt'){
      // Hammer noise and stretched upper partials decay before the two
      // unison strings. Short notes damp faster when the key is released.
-     const gain=.225*v,soft=pole(1580+v*850),strike=decay(.012),color=decay(.135+.12*v);
+     const gain=.225*v,soft=pole(1580+v*850+1450*voicing),strike=decay(.012),color=decay(.135+.12*v);
      const holdDecay=decay(.75+.5/(1+f*sr/400)),release=decay((end-hold)/sr/4.9);
      for(;j<stop;j++,n++){
        rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
        low+=soft*(rnd/2147483648-low);
        const x=n*f,y=x+.003*b;
        const hammer=.39*b*low,wire=s(y*.9991)+.3*s(y*1.0011);
-       const tone=.7*wire+(.10+.21*c*v)*s(2.0012*y)+.17*c*s(3.0048*y)+.087*c*v*s(4.009*y);
+       const tone=.7*wire+(.10+(.21+.26*voicing)*c*v)*s(2.0012*y)+.17*c*s(3.0048*y)+.087*c*v*s(4.009*y);
        const u=gain*gate(n/(sr*.0038))*gate((end-n)/(sr*.034))*(tone*a+hammer);
        ml[j]+=l*u;mr[j]+=r*u;
        a*=n<hold?holdDecay:release;b*=strike;c*=color
@@ -4761,8 +5196,8 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
      const gain=.218*v,strike=decay(.075),color=decay(.36);
      const holdDecay=decay(.96),release=decay((end-hold)/sr/4.6);
      for(;j<stop;j++,n++){
-       const x=n*f,t=n/sr,trem=s(3.59*t+phase);
-       const tine=x+(.02+.127*v*v)*c*s(2.004*x)+.047*v*b*s(6.01*x);
+       const x=n*f,t=n/sr,trem=s((3.59+1.62*voicing)*t+phase);
+       const tine=x+(.02+(.127+.126*voicing)*v*v)*c*s(2.004*x)+.047*v*b*s(6.01*x);
        const tone=s(tine)+.26*c*s(2.001*x)+.2*v*b*s(4.97*x);
        const u=gain*a*gate(n/(sr*.004))*gate((end-n)/(sr*.032))*1.19*tone/(1+.27*v*tone*tone);
        ml[j]+=l*u*(.93+.107*trem);mr[j]+=r*u*(.93-.107*trem);
@@ -4775,7 +5210,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
      for(;j<stop;j++,n++){
        const z=line[head],x=z+frac*(previous-z);
        previous=z;
-       line[head]=loss*(.76*x+.24*filter);filter=x;
+       line[head]=loss*((.76-.24*voicing)*x+(.24+.24*voicing)*filter);filter=x;
        if(++head===line.length)head=0;
        const u=gain*a*gate(n/(sr*.0012))*gate((end-n)/(sr*.03))*(x+.081*s(n*f));
        ml[j]+=l*u;mr[j]+=r*u;
@@ -4824,7 +5259,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
      const rise=1/(sr*(bell?.004:tide?.015:.006));
      for(;j<stop;j++,n++){
        const x=n*f, y=x+.007*s(4.3*n/sr+phase);
-       const mod=(.036+.062*v)*c*s(2.002*y)+.032*b*s(5.01*y);
+       const mod=(.036+(.062+.092*voicing)*v)*c*s(2.002*y)+.032*b*s(5.01*y);
        let tone=.76*s(y+mod)+.24*s(y*.9988)+.19*c*s(2.003*y);
        if(bell)tone+=.34*c*s(3.014*y)+.14*c*s(4.066*y)+.19*b*s(6.012*y);
        else tone+=(ember?.27:.13)*c*s(3.002*y)+.067*b*s(7.06*y);
@@ -4836,7 +5271,7 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
      const pitch=decay(.022),color=decay(.134),level=v*(ember?.283:.307);
      for(;j<stop;j++,n++){
        const x=n*f+.052*(1-a),env=level*gate(n/(sr*.014))*gate((end-n)/(end-hold));
-       let y=.78*s(x)+(.24+.08*b)*s(2*x)+(.055+.089*b)*s(3*x);
+       let y=.78*s(x)+(.24+.08*b+.17*voicing)*s(2*x)+(.055+.089*b)*s(3*x);
        if(ember){
          y+=.18*s(x*1.993)+.14*b*s(4*x)+.082*b*s(5*x);
          y=1.19*y/(1+.47*y*y)
@@ -4856,18 +5291,18 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
        a*=punch;b*=snap;c*=body
      }
    }else if(name==='snare'){
-     const body=decay(.039),noise=decay(.065),pitch=decay(.021);
+     const body=decay(.039),noise=decay(.065+.04*voicing),pitch=decay(.021);
      for(;j<stop;j++,n++){
        rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
        low+=snLow*(rnd/2147483648-low);high+=snHigh*(low-high);
        const t=n/sr,p=t<.024?.27+.73*(1-(t%.008)*125):1;
-       const y=a*(.48*s(173*t+.62*(1-c))+.21*s(308*t))+b*p*1.72*(low-high);
+       const y=a*(.48*s((173+42*voicing)*t+.62*(1-c))+.21*s(308*t))+b*p*1.72*(low-high);
        const u=v*(tide?.345:.466)*gate(t/.0012)*gate((end-n)/(sr*.057))*y;
        dl[j]+=l*u;dr[j]+=r*u;
        a*=body;b*=noise;c*=pitch
      }
    }else if(name==='hat'){
-     const fall=decay(min(.27,.012+d*.38)),gain=(tide?.159:.215)*v;
+     const fall=decay(min(.27,.012+d*(.38+.19*voicing))),gain=(tide?.159:.215)*v;
      for(;j<stop;j++,n++){
        rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
        low+=hatLow*(rnd/2147483648-low);high+=hatHigh*(low-high);
@@ -4921,6 +5356,11 @@ function makeSynth15(sampleRate,bpm,mood,seed,solo='',controls={}){
      buffers=Array.from({length:9},()=>new Float32Array(frames));
      [pl,pr,ml,mr,bl,br,dl,dr,trigger]=buffers
    }else for(const buffer of buffers)buffer.fill(0,0,frames);
+   if(field){
+     // Route the field through the pads bus before ducking and room sends.
+     const [sceneL,sceneR]=field.render(frames,events);
+     pl.set(sceneL);pr.set(sceneR)
+   }
    const carry=active;active=[];
    for(const o of carry)play(o,0,frames);
    for(const e of events){
@@ -5057,6 +5497,239 @@ function midi15(bpm, events, bars){
 }
 
 
+// A stereo soundscape for the pads stem. Every sound starts with a local
+// seed, a sample offset and a finite lifetime. A replay can reconstruct it
+// from the score even if the preceding movement has already left the queue.
+function makeAir17(sr,bpm,mood,seed,controls={}){
+ const tide=mood==='Tide',ember=mood==='Ember',beat=60/bpm;
+ const {min,max,round,sqrt,exp,imul}=Math;
+ const gate=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+ const pole=f=>1-exp(-6.283185307*f/sr);
+ const value=(x,fallback)=>Number.isFinite(x)?max(0,min(1,x)):fallback;
+ let warm=value(controls.warmth,.5),space=value(controls.space,.5);
+ let warmth=warm,room=space;
+ function setControls(next){
+   warmth=value(next.warmth,warmth);room=value(next.space,room)
+ }
+ const wave=new Float32Array(4097);
+ for(let i=0;i<=4096;i++)wave[i]=Math.sin(i*Math.PI/2048);
+ function sin(x){
+   const a=x*4096,k=Math.floor(a),i=k&4095;
+   return wave[i]+(a-k)*(wave[i+1]-wave[i])
+ }
+ function hash(x){
+   x=imul(x^(x>>>16),0x21f0aaad);x=imul(x^(x>>>15),0x735a2d97);
+   return (x^(x>>>15))>>>0
+ }
+ let sequence,style,harmonic,entered,chord;
+ const draw=()=>hash(sequence=(sequence+0x9e3779b9)>>>0)/4294967296;
+ function reseed(barSeed,pieceSeed=seed){
+   sequence=barSeed^0x6c4659b3;
+   style=hash(pieceSeed^0x968a7c15)/4294967296;
+   harmonic=hash(pieceSeed^0xc4a24a67)%3;
+   entered=false;chord=0
+ }
+ reseed(seed);
+ let active=[];
+ function begin(type,offset,duration,level,pan){
+   const v={type,n:-offset,end:round(sr*duration),a:level,l:sqrt(1-pan),r:sqrt(1+pan),
+     phase:draw(),rnd:hash(sequence)||1};
+   active.push(v);
+   return v
+ }
+ // Independent events can overlap a barline. A new bar changes the odds,
+ // length and position of each swell. A quieter bar can stay entirely open.
+ function field(){
+   entered=true;
+   const pan=draw()*1.4-.7,delay=round(sr*beat*draw()*.53);
+   if(draw()<(tide?.86:ember?.72:.62)){
+     const d=beat*((tide?4.5:2.2)+draw()*3.3);
+     const v=begin('wash',delay,d,(tide?.39:ember?.23:.143)*(.58+.58*draw()),pan);
+     v.color=style;v.state=new Float64Array(12);
+     v.sharp=.27+draw()*.47
+   }
+   if(tide&&draw()<.19){
+     const v=begin('thunder',delay+round(sr*draw()),4.6+2*draw(),.72+.41*draw(),pan*.55);
+     v.state=new Float64Array(6)
+   }
+ }
+ // Chord tones supply the resonant bodies. High notes answer from the
+ // opposite side, at a different distance and with a different decay.
+ function score(e){
+   const bed=e.voice==='pad'||e.voice==='strings'||e.voice==='cloud';
+   if(bed){
+     const k=chord++;
+     if(k!==0&&(k!==2||draw()>.77))return;
+     const split=draw(),length=min(e.dur+beat*.62,beat*(4.2+3.4*draw()));
+     let midi=e.note;
+     if(midi<(harmonic===2?54:48))midi+=12;
+     if(midi>68)midi-=12;
+     const level=(tide?.068:ember?.077:.078)*(.56+.76*e.vel)*(k?.73:1);
+     const pan=(k?1:-1)*(style<.5?1:-1)*(.22+.43*draw());
+     const v=begin('body',e.at,length,level,pan);
+     v.f=440*2**((midi-69)/12)/sr;v.split=.0008+.0033*split;
+     v.tilt=.2+.8*draw();v.mode=harmonic;v.color=style
+   }else if(e.phrase&&draw()<(tide?.48:ember?.69:.73)){
+     const midi=e.note>77?e.note-12:e.note<55?e.note+12:e.note;
+     const f=440*2**((midi-69)/12)/sr,side=draw()<.5?1:-1;
+     if(tide||ember){
+       // Drops ring upward. Struck metal decays into an uneven doublet.
+       const delay=beat*(tide?.75:draw()<.5?.375:.75);
+       const duration=tide?.64+draw()*.61:1.1+draw()*1.29;
+       const v=begin('ring',e.at+round(sr*delay),duration,(tide?.044:.069)*e.vel,side*.72);
+       v.f=f*(tide&&draw()<.43?2:1);v.ratio=tide?2.05:[2.68,2.12,3.013][harmonic];
+       v.split=.0012+draw()*.004;
+       if(ember&&draw()<.37){
+         // One small, brighter strike answers across the stereo field.
+         const echo=begin('ring',e.at+round(sr*(delay+beat*.5)),.58+draw()*.73,.039*e.vel,-side*.64);
+         echo.f=f*(midi<71?2:1);echo.ratio=v.ratio;echo.split=.0032
+       }
+     }else{
+       // Read fragments of a decaying electric tine backwards. The last
+       // grain converges on the delayed beat while the stereo image opens.
+       const count=4+harmonic,span=beat*(draw()<.51?.75:1.5),octave=draw()<.39&&midi<72;
+       for(let i=0;i<count;i++){
+         const p=i/(count-1),duration=.14+.18*draw();
+         const time=span*(.24+.76*p)-duration*.71;
+         const v=begin('grain',e.at+round(sr*max(0,time)),duration,
+                     (.041+.069*p)*e.vel*(octave?.79:1),side*(p*1.45-.68));
+         v.f=f*((i===count-2)!==octave?2:1)*(.995+.01*draw());
+         v.tilt=.32+.59*draw()
+       }
+     }
+   }
+ }
+ function environment(v,j,stop,left,right){
+   const {end,state:u,phase,l,r}=v;
+   let n=v.n,rnd=v.rnd;
+   if(v.type==='thunder'){
+     // Two distant rolls behind the water, with sub-bass rolled off.
+     const lo=pole(138),hi=pole(44);
+     for(;j<stop;j++,n++){
+       const a=n/end;
+       const env=v.a*gate(a*17)*gate((1-a)*1.45)*(.52+.26*sin(3.7*a+phase)+.16*sin(8.73*a));
+       rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
+       u[0]+=lo*(rnd/2147483648-u[0]);u[1]+=lo*(u[0]-u[1]);u[2]+=hi*(u[1]-u[2]);
+       const roll=.71*(u[1]-u[2]);
+       rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
+       u[3]+=lo*(rnd/2147483648-u[3]);u[4]+=lo*(u[3]-u[4]);u[5]+=hi*(u[4]-u[5]);
+       const echo=.46*(u[4]-u[5]);
+       left[j]+=env*l*(roll+echo*.28);right[j]+=env*r*(roll*.78+echo)
+     }
+   }else{
+     const low=pole(tide?205:ember?330:740),bottom=pole(tide?68:180);
+     const body=pole((tide?1600:ember?2600:3250)*(.63+.77*v.color));
+     const fall=exp(-1/(sr*(ember?.006:.0021))),chance=(ember?11:4)/sr;
+     for(;j<stop;j++,n++){
+       const a=n/end;
+       const swell=gate(a/v.sharp)*gate((1-a)/(1-v.sharp));
+       const level=v.a*swell*(.84+.16*sin(2.37*a+phase));
+       const cutoff=body*(.25+.75*swell);
+       for(let k=0;k<2;k++){
+         const h=k*6;
+         rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
+         const noise=rnd/2147483648;
+         u[h]+=cutoff*(noise-u[h]);u[h+1]+=low*(u[h]-u[h+1]);
+         u[h+2]+=bottom*(u[h+1]-u[h+2]);
+         const roar=u[h+1]-u[h+2],air=u[h]-u[h+1];
+         let sample;
+         if(tide){
+           // A moving, narrow crest crosses the wider low-frequency wave.
+           const crest=gate(5*(a-.09*k))*gate(3*(.87+.1*k-a));
+           sample=.86*roar+(.09+.23*crest)*air
+         }else{
+           if((rnd>>>0)/4294967296<chance){
+             rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;
+             const z=(rnd>>>0)/4294967296;
+             u[h+3]=z*z;u[h+4]=(660+z*1660)/sr
+           }
+           u[h+5]+=u[h+4];
+           const spark=u[h+3]*(.68*air+.33*sin(u[h+5]));
+           u[h+3]*=fall;
+           sample=.54*roar+(ember?.12:.16)*air+spark
+         }
+         if(k)right[j]+=r*level*sample;else left[j]+=l*level*sample
+       }
+     }
+   }
+   v.rnd=rnd;v.n=n
+ }
+ function voice(v,j,stop,left,right){
+   const {f,end,a,l,r,phase,split}=v;
+   let n=v.n;
+   if(v.type==='body'){
+     const shimmer=[2.001,3.002,4.004][v.mode],speed=.11+.2*v.tilt;
+     for(;j<stop;j++,n++){
+       const t=n/sr,p=n/end;
+       const swell=gate(p*(tide?2.85:ember?6:2.25))*gate((1-p)*(ember?1.38:3.65));
+       const x=f*n,drift=sin(speed*t+phase);
+       const env=a*swell*(.87+.13*drift);
+       let center,edge;
+       if(tide){
+         const bend=.035*sin(t*.44+phase)+.010*sin(t*2.7);
+         center=.68*sin(x+bend+phase)+.14*sin(x*shimmer+2*bend);
+         edge=.49*sin(x*(1+split)-bend+phase*.7)
+       }else if(ember){
+         const hum=.52+.29*sin(t*(1.8+v.tilt)+phase)+.22*p;
+         center=.69*sin(x+.15*hum*sin(x*2.004)+phase)+.37*hum*sin(x*shimmer);
+         edge=.47*sin(x*(1-split)+.054*drift)+.17*hum*sin(x*2.001+phase)
+       }else{
+         const wow=.061*drift+.014*sin(t*(3.4+v.color)+.21)+.005*sin(t*8.7+phase);
+         center=.57*sin(x+wow+phase)+.34*p*sin(shimmer*(x+wow));
+         edge=.47*sin(x*(1+split)+.68*phase-.72*wow)+.26*drift*sin(x*2.002+.4*wow)
+       }
+       left[j]+=env*l*(center+.51*edge);right[j]+=env*r*(.55*center+edge)
+     }
+   }else if(v.type==='ring'){
+     for(;j<stop;j++,n++){
+       const p=n/end,u=1-p,t=n/sr,transient=max(0,1-t*28);
+       const x=f*n+(tide?.46:-.12)*transient*transient;
+       const env=a*gate(t*122)*u*u*u;
+       const tone=.64*sin(x)+.36*sin(x*(1+split))+.24*u*u*sin(x*v.ratio);
+       left[j]+=l*env*tone;right[j]+=r*env*tone
+     }
+   }else if(v.type==='grain'){
+     for(;j<stop;j++,n++){
+       const p=n/end,x=(end-n)*f+.043*sin(p*.73+phase);
+       const env=a*p*p*gate((1-p)*4);
+       const z=env*(sin(x+.095*p*sin(x*2.006))+v.tilt*p*.34*sin(3.01*x));
+       left[j]+=l*z;right[j]+=r*z
+     }
+   }else return environment(v,j,stop,left,right);
+   v.n=n
+ }
+ // Short, unequal early reflections around the independent stereo field.
+ // Both macro controls slew through edits, without resetting running tails.
+ const delayL=new Float32Array(round(sr*.0937)),delayR=new Float32Array(round(sr*.1451));
+ let il=0,ir=0,ll=0,lr=0;
+ const slew=pole(4.5),dark=pole(1440),bright=pole(9100);
+ function render(frames,events=[]){
+   if(!entered)field();
+   for(const e of events)score(e);
+   const left=new Float32Array(frames),right=new Float32Array(frames);
+   const carry=active;active=[];
+   for(const v of carry){
+     const j=min(frames,max(0,-v.n));
+     v.n+=j;
+     if(j<frames)voice(v,j,min(frames,j+v.end-v.n),left,right);
+     if(v.n<v.end)active.push(v)
+   }
+   for(let j=0;j<frames;j++){
+     warm+=slew*(warmth-warm);space+=slew*(room-space);
+     const cutoff=bright+(dark-bright)*warm;
+     const a=delayL[il],b=delayR[ir];
+     ll+=cutoff*(left[j]-ll);lr+=cutoff*(right[j]-lr);
+     delayL[il]=lr+.38*b;delayR[ir]=ll+.38*a;
+     if(++il===delayL.length)il=0;if(++ir===delayR.length)ir=0;
+     const level=.71+.52*space;
+     left[j]=level*(ll+.53*space*a);
+     right[j]=level*(lr+.53*space*b)
+   }
+   return [left,right]
+ }
+ return {setControls,reseed,render}
+}
+
 // Use the same integer sample boundaries for playback, score edits and export.
 // Warm up voices and the room before the cut, including on a direct replay.
 function render15(score,solo,emit,block=0,fromBar=0,bounce=false){
@@ -5069,7 +5742,7 @@ function render15(score,solo,emit,block=0,fromBar=0,bounce=false){
    let a=list[0];for(const e of list){if(e.bar>idx)break;a=e}
    return a.controls
  };
- const instrument=makeSynth15(sr,bpm,mood,score.soundSeed,solo,config(start));
+ const instrument=makeSynth15(sr,bpm,mood,score.soundSeed,solo,config(start),score.version);
  const peak=map.peak?Math.round(map.peak.start*sr):-1,breath=mood==='Tide'?.31:.19;
  const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
  let bar=start,offset=0,notes=[],cursor=0;
@@ -5077,8 +5750,8 @@ function render15(score,solo,emit,block=0,fromBar=0,bounce=false){
    const local=(bar+32)%32,base=edge(local);
    if(!offset){
      const data=source(bar);
-     instrument.reseed((data.soundSeed+Math.imul(local,0x6d2b79f5))>>>0);
      instrument.setControls(config(bar));
+     instrument.reseed((data.soundSeed+Math.imul(local,0x6d2b79f5))>>>0,0,data.soundSeed);
      notes=data.events.filter(e=>e.beat>=4*local&&e.beat<4*(local+1));cursor=0
    }
    const size=edge(local+1)-base,n=Math.min(size-offset,block||size),batch=[];
@@ -5139,26 +5812,26 @@ function bloomRenderJob(data,send){
  const {score,format,base}=data,rate=44100,{bpm,events,bars}=score;
  if(format==='listen'){
    const emit=(l,r,pos,end)=>send({l,r,pos,end},[l.buffer,r.buffer]);
-   const next=score.version===15?render15(score,'',emit,0,data.fromBar||0):renderBloom(score,'',emit);
+   const next=score.version>=15?render15(score,'',emit,0,data.fromBar||0):renderBloom(score,'',emit);
    while(next()){}
    return
  }
  if(format==='midi'){
-   const bytes=(score.version===15?midi15:bloomMidi)(bpm,events,bars);
+   const bytes=(score.version>=15?midi15:bloomMidi)(bpm,events,bars);
    send({bytes},[bytes.buffer]);return
  }
  const stems=format==='stems',parts=stems?['pads','melody','bass','drums']:[''],files=[];
  const total=Math.round(rate*score.map.duration),left=new Float32Array(total),right=new Float32Array(total);
  for(let i=0;i<parts.length;i++){
    const part=parts[i];
-   const next=(score.version===15?render15:renderBloom)(score,part,(l,r,pos,end)=>{
+   const next=(score.version>=15?render15:renderBloom)(score,part,(l,r,pos,end)=>{
      left.set(l,pos-l.length);right.set(r,pos-r.length);
      send({progress:(i+pos/end)/parts.length})
    },0,0,true);
    while(next()){}
    files.push({name:base+'-'+part+'.wav',bytes:bloomWav(rate,left,right)})
  }
- if(stems)files.push({name:base+'.mid',bytes:(score.version===15?midi15:bloomMidi)(bpm,events,bars)});
+ if(stems)files.push({name:base+'.mid',bytes:(score.version>=15?midi15:bloomMidi)(bpm,events,bars)});
  const bytes=stems?bloomZip(files):files[0].bytes;
  send({bytes},[bytes.buffer])
 }
@@ -5216,9 +5889,9 @@ function decodePlan(str){
 }
 function musicHash(s){
  const id=s.mood+'-'+s.seed+'-'+(s.index+1);
- if(s.version!==15)return '#music='+id;
+ if(s.version==null)return '#music='+id;
  const first=encodePlan(s.plan),pre=s.previous?encodePlan(s.previous):'';
- return '#music=15-'+id+(first===encodePlan([{bar:0,controls:defaultParams(),pin:null}])&&!pre?'':'~'+first)+(pre?'~'+pre:'')
+ return '#music='+s.version+'-'+id+(first===encodePlan([{bar:0,controls:defaultParams(),pin:null}])&&!pre?'':'~'+first)+(pre?'~'+pre:'')
 }
 function takeURL(s){
  const loc=window.location;
@@ -5227,20 +5900,60 @@ function takeURL(s){
 function readTake(){
  const h=window.location?.hash||'';
  if(h.length>3800)return;
- const match=/^#music=(15-)?(Signal|Tide|Ember)-(\d{1,10})-(\d{1,9})(?:~([.a-z0-9]+)(?:~([.a-z0-9]+))?)?$/.exec(h);
+ const match=/^#music=(15-|17-)?(Signal|Tide|Ember)-(\d{1,10})-(\d{1,9})(?:~([.a-z0-9]+)(?:~([.a-z0-9]+))?)?$/.exec(h);
  if(!match||+match[3]>4294967295||+match[4]<1)return;
  const take={mood:match[2],seed:+match[3],index:+match[4]-1};
  if(!match[1])return match[5]?undefined:take;
  const plan=match[5]?decodePlan(match[5]):[{bar:0,controls:defaultParams(),pin:null}];
  const previous=match[6]?decodePlan(match[6]):null;
  if(!plan||match[6]&&(!previous||!take.index))return;
- return {...take,version:15,plan,previous}
+ return {...take,version:parseInt(match[1],10),plan,previous}
 }
 function freshTake(mood){
  const seed=newSeed();
- return {mood,version:15,seed,index:0,plan:[currentPreset()],previous:null}
+ return {mood,version:17,seed,index:0,plan:[currentPreset()],previous:null}
 }
-function scoreFromPlan(mood,seed,index,plan){
+// Give a piece its own view of the six worlds. The route has an independent
+// random stream so art direction can never change a note or a drum fill.
+function route17(s){
+ const {mood,seed,index,map}=s;
+ const tint=mood==='Tide'?0x84173f61:mood==='Ember'?0xca20e1b7:0x330a9f3d;
+ s.version=17;
+ s.soundSeed=(s.soundSeed^tint)>>>0;
+ function choice(x){
+   let n=(x^seed^tint)>>>0;
+   n=Math.imul(n^(n>>>16),0x7feb352d);
+   n=Math.imul(n^(n>>>15),0x846ca68b);
+   return (n^(n>>>16))>>>0
+ }
+ const home=mood==='Tide'?[2,2,4,3,1]:mood==='Ember'?[0,0,5,1,3]:[4,4,0,2,3];
+ const first=home[choice(191)%home.length];
+ const seen=new Set(),themes=new Map();
+ const candidates={Intro:home,Verse:[1,4,0,2,3],Breakdown:[2,3,4,1],
+    Chorus:[3,4,1,5],Build:[0,3,1,5],Drop:[5,5,0,4],Outro:home};
+ let previous=-1;
+ for(const [i,cue] of map.sections.entries()){
+   const pick=choice(Math.imul(index+1,0x983bc1)+i*881);
+   const known=themes.get(cue.theme);
+   let world;
+   if(!i&&(index%4===0||index%4===3))world=first;
+   else if(cue.kind==='Outro'&&previous!==first)world=first;
+   else if(cue.returning&&known!=null&&known!==previous&&seen.size>=4&&cue.kind==='Chorus')world=known;
+   else{
+     const pool=candidates[cue.kind]||[cue.world];
+     const fresh=pool.filter(n=>n!==previous&&!seen.has(n));
+     const any=[0,1,2,3,4,5].filter(n=>!seen.has(n));
+     const options=fresh.length?fresh:any.length&&cue.kind!=='Drop'?any:pool.filter(n=>n!==previous);
+     world=options[pick%options.length]??cue.world
+   }
+   if(!themes.has(cue.theme))themes.set(cue.theme,world);
+   seen.add(world);previous=world;
+   cue.world=world;cue.form=[1,0,2,4,3,1][world]
+ }
+ return s
+}
+
+function scoreFromPlan(mood,seed,index,plan,version=15){
  let s;
  const events=[];
  for(let i=0;i<plan.length;i++){
@@ -5262,26 +5975,26 @@ function scoreFromPlan(mood,seed,index,plan){
    const actual=events.filter(e=>e.phrase&&e.beat>=16*j&&e.beat<16*(j+1)).slice(0,8);
    if(actual.length>=3)s.phrases[j]={root:s.phrases[j].root,notes:actual.map(e=>e.note),times:actual.map(e=>Math.round((e.beat-j*16)*96)/96)}
  }
- return s
+ return version===17?route17(s):s
 }
 function scoreFor(take){
  const {mood,seed,index,plan}=take;
- if(take.version!==15)return makeMovement(mood,seed,index);
- const s=scoreFromPlan(mood,seed,index,plan);
+ if(take.version==null)return makeMovement(mood,seed,index);
+ const s=scoreFromPlan(mood,seed,index,plan,take.version);
  s.previous=take.previous||null;
  if(index){
-   const prior=scoreFromPlan(mood,seed,index-1,s.previous||[plan[0]]);
+   const prior=scoreFromPlan(mood,seed,index-1,s.previous||[plan[0]],take.version);
    s.leadIn={events:prior.events.filter(e=>e.beat>=96),soundSeed:prior.soundSeed,plan:prior.plan}
  }
  return s
 }
 function followingScore(s){
- if(s.version!==15)return makeMovement(s.mood,s.seed,s.index+1);
+ if(s.version==null)return makeMovement(s.mood,s.seed,s.index+1);
  const first={...s.plan.at(-1),bar:0};
  // Each bar has an independent note seed. Only the final eight bars can
  // contribute to the next movement's instrument and effects preroll.
  const prior=[{...settingAt(s.plan,24),bar:0},...s.plan.filter(a=>a.bar>24)];
- return scoreFor({version:15,mood:s.mood,seed:s.seed,index:s.index+1,plan:[first],previous:prior.length===1?null:prior})
+ return scoreFor({version:s.version,mood:s.mood,seed:s.seed,index:s.index+1,plan:[first],previous:prior.length===1?null:prior})
 }
 
 function sameTake(a,b){return !!a&&!!b&&musicHash(a)===musicHash(b)}
@@ -5304,7 +6017,7 @@ function newSeed(){
  return values[0]===prior?(values[0]+1)>>>0:values[0]
 }
 function synthWorker(data,receive,fail){
- const code=[makeBloomSynth,makeSynth15,renderBloom,render15,bloomRenderJob,bloomWav,bloomMidi,midi15,bloomZip].map(fn=>fn.toString()).join('\n')+
+ const code=[makeBloomSynth,makeSynth15,makeAir17,renderBloom,render15,bloomRenderJob,bloomWav,bloomMidi,midi15,bloomZip].map(fn=>fn.toString()).join('\n')+
    '\nself.onmessage=e=>bloomRenderJob(e.data,(v,t)=>self.postMessage(v,t||[]))';
  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
  let w;
@@ -5419,7 +6132,7 @@ function prepareMusic(p,score,base,fromBar=0,replacing=false){
      if(pos>rendered)accept({l:l.subarray(Math.max(0,rendered-pos+l.length)),r:r.subarray(Math.max(0,rendered-pos+l.length)),pos,end})
    };
    // Keep the first listen responsive if local file restrictions block workers.
-   const next=score.version===15?render15(score,'',receive,4410,fromBar):renderBloom(score,'',receive,4410);
+   const next=score.version>=15?render15(score,'',receive,4410,fromBar):renderBloom(score,'',receive,4410);
    function tick(){
      if(p!==performance14||part.canceled)return;
      try{if(next())part.timer=setTimeout(tick,6)}
@@ -5452,7 +6165,7 @@ function commitChanges(p){
  editTimer=0;
  if(!p||performance14!==p||!performing())return;
  const {score:s,base}=p.parts[0];
- if(s.version!==15)return;
+ if(s.version==null)return;
  const t=playPosition(p)-base;
  // Leave enough time for a worker to reconstruct the ringing notes at the cut.
  const bar=Math.min(32,Math.ceil((t+(p.gain?(p.runway||1.05):.0001))*s.bpm/240));
@@ -5461,7 +6174,7 @@ function commitChanges(p){
  const plan=src.plan.filter(a=>a.bar<at);
  const target=currentPreset(at);
  if(!plan.length||encodedPreset({...plan.at(-1),bar:at})!==encodedPreset(target))plan.push(target);
- const score=scoreFromPlan(s.mood,s.seed,src.index,plan);
+ const score=scoreFromPlan(s.mood,s.seed,src.index,plan,s.version);
  score.previous=src.previous;score.leadIn=src.leadIn;
  if(next){
    score.previous=[{...settingAt(s.plan,24),bar:0},...s.plan.filter(a=>a.bar>24)]
@@ -5474,10 +6187,10 @@ function changeSettings(){
  syncSliders();forgetFragment();
  const p=performing()?performance14:null;
  if(!p){
-   if(savedTake?.version===15)savedTake={...savedTake,plan:[currentPreset(),...savedTake.plan.slice(1)]};
+   if(savedTake?.version>=15)savedTake={...savedTake,plan:[currentPreset(),...savedTake.plan.slice(1)]};
    musicUI(true);return
  }
- if(p.parts[0].score.version!==15)return;
+ if(p.parts[0].score.version==null)return;
  clearTimeout(editTimer);dropEdit(p);
  p.intent=true;p.changeAt=null;
  editTimer=setTimeout(()=>commitChanges(p),145);
@@ -5517,7 +6230,7 @@ function wireShape(){
  syncSliders()
 }
 function shapeUI(p,s,bar,force){
- const legacy=!!(s||(musicVisible()&&savedTake))&&(s||savedTake).version!==15;
+ const legacy=!!(s||(musicVisible()&&savedTake))&&(s||savedTake).version==null;
  if(force){
    $('composer').setAttribute('data-legacy',String(legacy));
    if(legacy)$('shapeMusic').open=false;
@@ -5527,7 +6240,7 @@ function shapeUI(p,s,bar,force){
  if(p?.changeAt!=null&&playPosition(p)>=p.changeAt-.00001&&!p.edit&&!editTimer){
    p.intent=false;p.changeAt=null
  }
- const preset=s?.version===15?settingAt(s.plan,bar):null;
+ const preset=s?.version>=15?settingAt(s.plan,bar):null;
  if(preset&&!p.intent&&p.applied!==preset){
    params={...preset.controls};kept=preset.pin;p.applied=preset;syncSliders()
  }
@@ -5655,7 +6368,7 @@ function saveMusic(){
  const s=performance14?.parts[0].score;
  if(!s||!performing()||exportJob)return;
  const format=$('exportKind').value,stems=format==='stems';
- const base='Afterbloom-'+s.mood+'-'+s.seed+'-'+(s.index+1)+'-'+s.bpm+'bpm'+(s.version===15?'-v15':'');
+ const base='Afterbloom-'+s.mood+'-'+s.seed+'-'+(s.index+1)+'-'+s.bpm+'bpm'+(s.version>=15?'-v'+s.version:'');
  const ext=stems?'zip':format==='midi'?'mid':'wav';
  const label=s.mood+' '+(s.index+1)+' · '+(ext==='mid'?'MIDI':ext.toUpperCase());
  const job=exportJob={worker:null};
@@ -5680,7 +6393,7 @@ function saveMusic(){
  releaseDownload();$('saveAgain').hidden=true;$('cancelExport').hidden=false;
  $('exportStatus').textContent=label+' · Preparing…';musicUI(true);
  try{
-   if(format==='midi')accept({bytes:(s.version===15?midi15:bloomMidi)(s.bpm,s.events,s.bars)});
+   if(format==='midi')accept({bytes:(s.version>=15?midi15:bloomMidi)(s.bpm,s.events,s.bars)});
    else job.worker=synthWorker({score:s,format,base},accept,fail)
  }catch(e){fail()}
  $('cancelExport').onclick=()=>finish('Export canceled')

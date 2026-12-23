@@ -1,26 +1,34 @@
 # Afterbloom
 
-**[Play Afterbloom](https://leemark.github.io/afterbloom/)** · [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Music engine](docs/music-engine.md)
+**[Play Afterbloom](https://leemark.github.io/afterbloom/)** · [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Music engine](docs/music-engine.md) · [Roadmap](ROADMAP.md)
 
 Afterbloom is a browser instrument and audio visualizer. It composes and synthesizes music, listens to a microphone, or plays a file from your device. Six animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
 
+## Hear the difference
+
+Try headphones and leave **Journey** on. These pieces each take a different route through the six worlds. Press **H** to hide the controls.
+
+- [Tide](https://leemark.github.io/afterbloom/#music=17-Tide-27-1) opens underwater. Listen for the slow swells behind the plucked notes.
+- [Ember](https://leemark.github.io/afterbloom/#music=17-Ember-5-1) opens in Mycelium. Follow the metallic replies to the melody and the fans of light at the ends of the branches.
+- [Signal](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) has soft pitch drift and reversed fragments of electric piano. Watch the transition from Cosmos to Aurora as the drums land.
+
 ## Hear a theme come back
 
-Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1), choose **Play music** and leave **Journey** on. Listen for the seven notes the electric piano plays in the first twelve seconds. Press **S** to follow the chords and notes.
+Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1), choose **Play music** and leave **Journey** on. Listen for the seven notes the electric piano plays in the first twelve seconds. Press **S** to follow the chords and notes.
 
 | Time | What to listen and look for |
 | --- | --- |
-| 0:00 | The theme begins in E♭ Dorian in Aurora. |
+| 0:00 | The theme begins in E♭ Dorian in Magnetism. |
 | 0:12 | A felt piano takes over as the scene moves into Abyss. |
-| 0:48 | A plucked sound cuts through the build in Magnetism. |
-| 1:00 | The beat lands in Cosmos. |
-| 1:12 | The opening melody returns over different chords in Cathedral. |
+| 0:48 | A plucked sound cuts through the build in Cosmos. |
+| 1:00 | The beat lands in Aurora. |
+| 1:12 | The opening melody returns over different chords in Magnetism. |
 | 1:36 | The second movement, Departure, moves to A♭ Mixolydian. |
-| 4:48 | The melody comes home on felt piano. [Jump to Homecoming](https://leemark.github.io/afterbloom/#music=15-Signal-140014-4) to hear it right away. |
+| 4:48 | The melody comes home on felt piano. [Jump to Homecoming](https://leemark.github.io/afterbloom/#music=17-Signal-140014-4) to hear it right away. |
 
 To play with the arrangement, press **S** and expand **Shape music**. Try lowering Energy and raising Space. When you hear a melody you like, choose **Keep this phrase**, then **New piece**. The new piece opens with the same notes and rhythm. Use **Copy link** to save a movement or **Export** to take it into your music editor.
 
-[Older links](https://leemark.github.io/afterbloom/#music=Signal-140014-1) still play the Phase 14 instruments. Choose **New piece** during playback to switch to Phase 15.
+[Phase 14](https://leemark.github.io/afterbloom/#music=Signal-140014-1) and [Phase 15](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) links still use their original sounds. Choose **New piece** during playback to hear the current instruments and soundscapes.
 
 ## Choose a guide
 
@@ -32,4 +40,4 @@ To play with the arrangement, press **S** and expand **Shape music**. Try loweri
 
 The app lives in [index.html](index.html). Download the raw file for offline playback, or serve a checkout with `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step.
 
-Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A Phase 15 replay link includes the mood, seed, movement, slider changes and any kept melody. No audio, local filenames or camera frames are shared.
+Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A new replay link includes the mood, seed, movement, slider changes and any kept melody. No audio, local filenames or camera frames are shared.
