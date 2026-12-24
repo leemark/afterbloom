@@ -299,10 +299,30 @@ body.embedded:has(#worldBar:not([hidden])):has(#timeline:not([hidden])){--reserv
 #composer :is(button,select,summary):disabled{opacity:.5;cursor:default}
 #composer :is(button,select,summary,input):focus-visible{outline-offset:2px;outline-width:2px}
 #composer #dismissMusic{padding:0;min-height:36px;width:36px;font-size:20px;background:transparent}
-.composerRow,.moodGroup{display:flex;align-items:center;justify-content:space-between;gap:7px}
-#composer .moodGroup button{flex:1;line-height:1.45;font-size:14px;border-radius:13px;background:transparent}
-#composer .moodGroup button[aria-pressed=true]{background:#153437;color:var(--sea);border-color:#84e6ce}
-.moodGroup small{display:block;font-size:11px;font-weight:400;color:#b7ccda}
+.composerRow{display:flex;align-items:center;justify-content:space-between;gap:7px}
+/* Three original moods above the four new ones, with the same outer edges. */
+.moodGroup{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;padding-top:4px}
+#composer .moodGroup button{
+ grid-column:span 4;min-height:48px;padding:5px 2px;font-size:14px;line-height:1.25;
+ border-radius:12px;background:transparent;overflow-wrap:anywhere
+}
+#composer .moodGroup button:nth-child(n+4){grid-column:span 3}
+.moodGroup small{display:block;margin-top:2px;font-size:11px;font-weight:400;color:#b7ccda}
+#moodTide{--accent:#a2d8ff}
+#moodEmber{--accent:#ffaf90}
+#moodGrove{--accent:#8deaa4}
+#moodHush{--accent:#c9c8ff}
+#moodVelvet{--accent:#ffadc0}
+#moodLumen{--accent:#ffda86}
+#composer .moodGroup button:hover{border-color:var(--accent,var(--sea))}
+#composer .moodGroup button[aria-pressed=true]{
+ color:var(--accent,var(--sea));border-color:currentColor;font-weight:600;
+ background:#153437;background:color-mix(in srgb,currentColor 15%,transparent)
+}
+#composer .moodGroup button[aria-pressed=true] small{color:inherit}
+@container(max-width:258px){
+ #composer .moodGroup button:nth-child(n+4){grid-column:span 6}
+}
 #pieceView{border-top:1px solid var(--faint);color:#bbd0df;padding:11px 0 13px;font-size:12px}
 #musicNumber{min-width:0;overflow-wrap:anywhere}
 #musicTime{white-space:nowrap}
@@ -357,6 +377,13 @@ body.embedded:has(#worldBar:not([hidden])):has(#timeline:not([hidden])){--reserv
 #editStatus{font-size:12px;line-height:1.4;color:var(--peach)}
 #composer #resetParams{flex-shrink:0;background:transparent;color:#c8dfeb;border:0;padding:6px 3px;min-height:34px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
 #composer #resetParams:hover{color:var(--sea)}
+#composer:not([data-recording=true]) #mixTip{display:none}
+#composer[data-recording=true] #chord{font-size:12px}
+#composer[data-recording=true] #exportNow{width:100%}
+#composer[data-recording=true] .exportHeading{margin-bottom:6px}
+#composer[data-recording=true] #scorePaper svg{height:42px}
+#composer[data-recording=true] #roll1{opacity:.94}
+#composer[data-recording=true] #roll0{opacity:.76}
 #composer #legacyHelp{display:none;color:var(--peach)}
 #composer[data-legacy]:not([data-legacy=false]) .musicTools{display:none}
 #composer[data-legacy]:not([data-legacy=false]) #legacyHelp{display:block}
@@ -399,7 +426,7 @@ body:has(#composer:not([hidden])) #timeline{visibility:hidden}
  #musicButton svg{width:14px;height:14px}
  #mic svg{display:none}
 }
-@media(max-width:395px){
+@media(max-width:415px){
  footer button,#play,#mic{padding-inline:9px;font-size:12px}
  #musicButton svg{display:none}
 }
@@ -501,6 +528,10 @@ body:has(#composer:not([hidden])) #timeline{visibility:hidden}
   <button id="moodSignal" aria-pressed="true">Signal<small>80 BPM</small></button>
   <button id="moodTide" aria-pressed="false">Tide<small>66 BPM</small></button>
   <button id="moodEmber" aria-pressed="false">Ember<small>98 BPM</small></button>
+  <button id="moodGrove" aria-pressed="false">Grove<small>96 BPM</small></button>
+  <button id="moodHush" aria-pressed="false">Hush<small>Beatless</small></button>
+  <button id="moodVelvet" aria-pressed="false">Velvet<small>72 BPM</small></button>
+  <button id="moodLumen" aria-pressed="false">Lumen<small>112 BPM</small></button>
  </div>
  <p id="musicAbout"></p>
  <section id="pieceView" aria-label="Current movement" hidden>
@@ -524,8 +555,9 @@ body:has(#composer:not([hidden])) #timeline{visibility:hidden}
   <details id="shapeMusic">
    <summary>
     <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 8v4M6 4v12M10 7v6M14 2v16M18 6v8"/></svg>
-    Shape music
+    <span id="shapeTitle">Shape music</span>
    </summary>
+   <p id="mixTip">Energy, Complexity, Warmth and Space adjust the mix. Unpredictability and Memory guide the choice of later passages.</p>
    <div class="paramGrid">
     <div>
      <div class="paramName"><label for="paramEnergy">Energy</label><output id="paramEnergyValue" for="paramEnergy" aria-hidden="true">50%</output></div>
@@ -759,6 +791,14 @@ body:has(#composer:not([hidden])) #timeline{visibility:hidden}
 <p id="lookHelp">Bass opens the iris. Mids bend the threads. Highs light the tips. Try slowing the drift to watch each beat travel outward.</p>
 <p>W steps through worlds. Shift W goes back. J starts or holds Journey. M cycles through Classic, Expressive, Generative and Journey. G opens the conductor. L locks gestures. S opens music controls. D opens diagnostics. Keys 1–3 switch profiles. H hides the controls. Tap the artwork to bring them back. Mic audio stays on this device and never plays through the speakers.</p></aside>
 <div id="note" role="status"></div>
+<script id="reel-Grove" type="audio/mpeg" data-src="audio/Grove.mp3"></script>
+<script id="reel-Grove2" type="audio/mpeg" data-src="audio/Grove2.mp3"></script>
+<script id="reel-Velvet" type="audio/mpeg" data-src="audio/Velvet.mp3"></script>
+<script id="reel-Velvet2" type="audio/mpeg" data-src="audio/Velvet2.mp3"></script>
+<script id="reel-Hush" type="audio/mpeg" data-src="audio/Hush.mp3"></script>
+<script id="reel-Hush2" type="audio/mpeg" data-src="audio/Hush2.mp3"></script>
+<script id="reel-Lumen" type="audio/mpeg" data-src="audio/Lumen.mp3"></script>
+<script id="reel-Lumen2" type="audio/mpeg" data-src="audio/Lumen2.mp3"></script>
 <script>
 'use strict';
 const embedded=window.self!==window.top;
@@ -1248,7 +1288,7 @@ function advanceForm(dt,node,sens){
  s.swell=follow(s.swell,m.swell,dt,750,920);
  s.kick=follow(s.kick,hit,dt,32,230);
  s.breath=follow(s.breath,low+.33*mid,dt,170,425);
- s.clock+=dt*(.12+.88*s.level)*(.73+.51*s.density);
+ s.clock+=dt*(.12+.88*s.level)*(.73+.51*s.density)*worldPace();
  if(!inWorld()&&s.from!==s.to){
    s.stage=min(1,s.stage+dt/s.duration);
    s.blend=s.stage*s.stage*s.stage*(10+s.stage*(-15+6*s.stage));
@@ -1783,9 +1823,10 @@ function themeName(){
  return String.fromCharCode(65+id%26)+(id>=26?Math.floor(id/26)+1:'')
 }
 function reportBook(){
+ const silentMeter=performing()&&performance14.parts[0]?.score.ambient;
  const scoreTempo=performing()&&performance14.parts[0]?.score.bpm;
  $('tempoLabel').textContent=scoreTempo?'Tempo':'Tempo est.';
- const pulse=scoreTempo?scoreTempo+' BPM':pulseClock.confidence>.34&&pulseClock.bpm?Math.round(pulseClock.bpm)+' BPM':'—';
+ const pulse=silentMeter?'Beatless':scoreTempo?scoreTempo+' BPM':pulseClock.confidence>.34&&pulseClock.bpm?Math.round(pulseClock.bpm)+' BPM':'—';
  const elapsed=Math.floor(piece.elapsed+.0001);
  $('pulseRead').textContent=pulse;
  $('sectionRead').textContent=piece.elapsed?piece.state:'Ready';
@@ -1814,7 +1855,98 @@ const story=new SpectrumStory();
 // For generated music the score is available before playback. Sample the
 // sounding notes at the audio clock, independently of worker delivery and FPS.
 // Files and the microphone continue to use the measured band envelopes.
+// The four recorded moods use the existing band follower. Their cues only
+// establish the staging. The light always responds to the sound itself.
+const worldLooks={
+ Grove: {colors:['#116962','#43cb9b','#8deaa4','#ea9a4d','#ffefac','#9cb654'],pace:1.07,dust:.88},
+ Hush:  {colors:['#48479f','#9ba3f2','#c9c8ff','#93d7ec','#f7f1ff','#877bcf'],pace:.43,dust:.38},
+ Velvet:{colors:['#682451','#ce618a','#ffadc0','#f1ae6c','#ffe4bc','#9263b7'],pace:.76,dust:.58},
+ Lumen: {colors:['#a14152','#ff9318','#ffda72','#ffb237','#fff7cb','#6cbfff'],pace:1.19,dust:1}
+};
+function worldPace(){
+ return inWorld()&&timbre.look?1+(timbre.look.pace-1)*timbre.wash:1
+}
+function worldPalette(p,look,amt){
+ // Preserve the selected palette, especially the quiet whites of Moonlight.
+ const blend=amt*([.97,.52,.24][$('color').selectedIndex]??0);
+ return p.map((base,i)=>{
+   const tint=look.colors[i];
+   let hex='#';
+   for(let k=1;k<7;k+=2){
+     const a=parseInt(base.slice(k,k+2),16),b=parseInt(tint.slice(k,k+2),16);
+     hex+=Math.round(a+(b-a)*blend).toString(16).padStart(2,'0')
+   }
+   return hex
+ })
+}
+// Reuse the projected poles, crowns, windows, curtains and galactic core.
+// During a dissolve each effect stays attached to its own moving subject.
+function lightWorld(scene,p){
+ const {look,wash,phase,bass,drums,lead,pads,drift,pitch}=timbre;
+ if(!look||wash<.002)return;
+ const sites=anchors[scene],count=[2,3,3,1,3,1][scene];
+ const clock=phase+.51*drift,accent=mix.phrases?pads:0;
+ const sparkle=mix.stardust?drums:0;
+ if(look===worldLooks.Grove){
+   if(!mix.stardust)return;
+   // Fireflies gather in eddies near the shapes, catching percussive attacks.
+   for(let i=0;i<34-10*detail;i++){
+     const pt=sites[i%count],a=i*2.39996,d=.5+.5*sin(i*8.391);
+     const u=clock*(.38+.39*d)+a,r=.11+.54*d+.045*sin(2.8*u);
+     const x=pt.x+r*cos(u)+.086*sin(3*u+a),y=pt.y+.67*r*sin(u*1.3)+.1*cos(a+2.15*u);
+     const flicker=pow(.5+.5*cos(2.85*u+a),4);
+     const power=wash*flicker*(.54+.37*d+.26*accent+1.55*sparkle);
+     if(power<.023)continue;
+     const size=.003+.003*d+.0035*sparkle;
+     glow(x,y,size*9,i%3?p[3]:p[2],.66*power);
+     dot(x,y,size,p[4],1.18*power)
+   }
+ }else if(look===worldLooks.Hush){
+   if(!mix.phrases)return;
+   // Suspended pearl crescents expand on sustained energy alone.
+   for(let i=0;i<5-detail;i++){
+     const pt=sites[i%count],a=i*2.39996+.3*clock;
+     const r=.24+.083*i+.042*cos(a)+.08*accent,arc=new Path2D();
+     const slope=.23*sin(a*.36)+.17*(pitch-.5);
+     arc.ellipse(pt.x,pt.y,r,r*(.68+.08*sin(a*.6)),slope,a,a+2.2);
+     const power=wash*(.13+.34*accent+.19*lead)*(.68+.32*sin(a));
+     trace(arc,p[1],.043,power*.14);trace(arc,p[2],.89/R,power*.68);
+     glow(pt.x+.7*r*cos(a),pt.y+.46*r*sin(a),.37,p[3],power*.19)
+   }
+ }else if(look===worldLooks.Velvet){
+   if(!mix.stardust)return;
+   // Out-of-focus rain glints as it passes through light from each site.
+   const rain=new Path2D();
+   for(let i=0;i<51-15*detail;i++){
+     const pt=sites[i%count],d=.5+.5*sin(i*5.731);
+     const u=(i*.618034+clock*(.35+.55*d))%1;
+     const x=pt.x+.68*sin(13.83*i)-.09*u,y=pt.y+1.34*(u-.5);
+     const size=(.007+.049*d)*sin(PI*u);
+     rain.moveTo(x,y);rain.lineTo(x-.068*size,y+size);
+     if(i%4===0)glow(x,y,.021+.06*d,p[i%3?3:2],wash*sin(PI*u)*(.2+.19*accent+.52*sparkle))
+   }
+   trace(rain,p[3],1.03/R,wash*(.22+.18*bass+.5*sparkle))
+ }else if(look===worldLooks.Lumen&&mix.phrases){
+   // Narrow shafts of refracted light around a warmer, slowly opening core.
+   for(let k=0;k<count;k++){
+     const pt=sites[k],n=count===1?14:7;
+     const power=wash*(.17+.32*bass+.15*accent+.34*sparkle);
+     const radius=.33+.11*sin(clock*.71+k)+.18*accent;
+     glow(pt.x,pt.y,radius,p[3],power*.31);
+     const rays=new Path2D();
+     for(let i=0;i<n;i++){
+       const a=tau*i/n+.22*clock+1.81*k;
+       const len=radius*(.43+.37*sin(a*3+clock)+.27*lead);
+       const x=cos(a),y=sin(a);
+       rays.moveTo(pt.x+.03*x,pt.y+.03*y);
+       rays.lineTo(pt.x+len*x,pt.y+len*y)
+     }
+     trace(rays,p[3],.014,power*.13);trace(rays,p[4],.97/R,power*.54)
+   }
+ }
+}
 const timbre={
+ look:null,wash:0,
  bass:0,drums:0,lead:0,pads:0,pitch:.5,phase:0,hue:0,
  variant:.5,axis:.5,drift:.5,flashes:[],notes:[],strength:0
 };
@@ -1822,18 +1954,21 @@ function resetEnsemble(keep){
  const v=timbre;
  v.notes.length=v.flashes.length=0;
  v.bass=v.drums=v.lead=v.pads=v.strength=0;
- if(!keep){v.variant=v.axis=v.drift=v.pitch=.5;v.hue=v.phase=0}
+ if(!keep){v.look=null;v.wash=0;v.variant=v.axis=v.drift=v.pitch=.5;v.hue=v.phase=0}
 }
 function readEnsemble(dt,node,sensitivity){
  const v=timbre,amount=node?clamp(depth*sensitivity):0;
- v.phase+=dt*Number($('speed').value)*(.72+.46*shape.level);
+ const look=scoreOn&&performing()?worldLooks[performance14.parts[0]?.score?.mood]:null;
+ v.look=look;
+ v.wash=look?follow(v.wash,clamp(depth*sensitivity),dt,640,430):0;
+ v.phase+=dt*Number($('speed').value)*(.72+.46*shape.level)*worldPace();
  v.notes.length=v.flashes.length=0;
  const scored=amount>0&&performing()&&scoreOn&&performance14.origin!=null;
  const score=scored?performance14.parts[0].score:null;
  let bass=0,drums=0,lead=0,pads=0,pitch=v.pitch;
  let variant=.5,axis=.5,drift=.5,hue=0;
  if(score){
-   const {events,bpm,map}=score,sec=60/bpm,now=musicClock(),beat=now/sec;
+   const {map}=score,now=musicClock();
    const section=map.sections[cueAt(map,now)];
    // Bring the same geometry and color family back when a melody returns.
    const key=score.seed^Math.imul(1+section.theme,0x45d9f3b);
@@ -1845,44 +1980,57 @@ function readEnsemble(dt,node,sensitivity){
    }
    variant=rand(1);axis=rand(2);drift=rand(3);
    hue=(rand(4)-.5)*94+(score.mood==='Tide'?-11:score.mood==='Ember'?19:0);
-   let lo=0,hi=events.length;
-   while(lo<hi){
-     const mid=(hi+lo)>>1;
-     if(events[mid].beat<=beat)lo=mid+1;else hi=mid
-   }
-   let singing=false;
-   for(let i=lo-1;i>=0;i--){
-     const e=events[i],age=(beat-e.beat)*sec;
-     if(age>9)break;
-     const n=clamp((e.note-47)/35),power=e.vel;
-     switch(e.voice){
-      case 'kick':case 'snare':case 'hat':
-       if(age>.66)break;
-       drums=max(drums,power*exp(-age*(e.voice==='hat'?15:8)));
-       if(e.voice!=='hat'&&v.flashes.length<3)v.flashes.push({age,n:rand(9+Math.round(e.beat*96)),power});
-       break;
-      case 'bass':
-       bass=max(bass,power*exp(-max(0,age-e.dur*.61)*6));break;
-      case 'pad':case 'strings':case 'cloud':case 'wash':
-       pads+=power*min(1,age*3.3)*exp(-max(0,age-e.dur)*2.8);break;
-      case 'keys':case 'bell':case 'ep':case 'felt':case 'pluck':
-       if(age>3.3)break;
-       if(!singing&&(e.phrase||!score.version)){pitch=n;singing=true}
-       lead=max(lead,power*(e.phrase?1:.54)*exp(-age*1.84));
-       if((e.phrase||!score.version||e.voice==='bell')&&v.notes.length<6)
-         v.notes.push({age,n,power,azimuth:tau*(e.note%12)/12,pan:e.pan||0,site:Math.floor(e.note%12/4)});
-       break
+   // Let the silhouettes vary around a different center for each mood.
+   // Preserve the seed and theme so a reprise recalls the earlier staging.
+   if(look===worldLooks.Grove)variant=.23+.77*variant;
+   if(look===worldLooks.Hush)axis=.62*axis;
+   if(look===worldLooks.Velvet)drift=.15+.68*drift;
+   if(look===worldLooks.Lumen)axis=.28+.72*axis;
+   if(look)hue*=.32;
+   else{
+     const {events,bpm}=score,sec=60/bpm,beat=now/sec;
+     let lo=0,hi=events.length;
+     while(lo<hi){
+       const mid=(hi+lo)>>1;
+       if(events[mid].beat<=beat)lo=mid+1;else hi=mid
      }
+     let singing=false;
+     for(let i=lo-1;i>=0;i--){
+       const e=events[i],age=(beat-e.beat)*sec;
+       if(age>9)break;
+       const n=clamp((e.note-47)/35),power=e.vel;
+       switch(e.voice){
+        case 'kick':case 'snare':case 'hat':
+         if(age>.66)break;
+         drums=max(drums,power*exp(-age*(e.voice==='hat'?15:8)));
+         if(e.voice!=='hat'&&v.flashes.length<3)v.flashes.push({age,n:rand(9+Math.round(e.beat*96)),power});
+         break;
+        case 'bass':
+         bass=max(bass,power*exp(-max(0,age-e.dur*.61)*6));break;
+        case 'pad':case 'strings':case 'cloud':case 'wash':
+         pads+=power*min(1,age*3.3)*exp(-max(0,age-e.dur)*2.8);break;
+        case 'keys':case 'bell':case 'ep':case 'felt':case 'pluck':
+         if(age>3.3)break;
+         if(!singing&&(e.phrase||!score.version)){pitch=n;singing=true}
+         lead=max(lead,power*(e.phrase?1:.54)*exp(-age*1.84));
+         if((e.phrase||!score.version||e.voice==='bell')&&v.notes.length<6)
+           v.notes.push({age,n,power,azimuth:tau*(e.note%12)/12,pan:e.pan||0,site:Math.floor(e.note%12/4)});
+         break
+       }
+     }
+     pads=clamp(pads*.72);lead=clamp(lead*1.45);bass=clamp(bass*1.45);drums=clamp(drums*1.82);
+     v.strength=amount
    }
-   pads=clamp(pads*.72);lead=clamp(lead*1.45);bass=clamp(bass*1.45);drums=clamp(drums*1.82);
-   v.strength=amount
- }else{
+ }
+ if(!score||look){
    // The source classes below are spectral hints. A single mixed signal
    // cannot identify individual instruments reliably.
-   const a=v.phase*.11,s=feel.signature;
-   variant=.5+.44*sin(a+s*4);drift=.5+.46*cos(a*.63+s*2);
-   axis=.5+.46*sin(a*.82+2.2*feel.motif);
-   hue=23*sin(a*.52+s*3);
+   if(!score){
+     const a=v.phase*.11,s=feel.signature;
+     variant=.5+.44*sin(a+s*4);drift=.5+.46*cos(a*.63+s*2);
+     axis=.5+.46*sin(a*.82+2.2*feel.motif);
+     hue=23*sin(a*.52+s*3)
+   }
    bass=voices.body;drums=max(voices.kick,voices.air,voices.snap);
    lead=voices.song;pads=clamp(.7*mid+.5*heat);pitch=voices.pitch;
    v.strength=0
@@ -2019,7 +2167,7 @@ function moveVoices(dt,node,sens){
  v.song=follow(v.song,amount*ear.sustain,dt,78+attack*.55,125+tail);
  v.pitch=follow(v.pitch,.5+(ear.pitch-.5)*min(1,v.song*2.6),dt,168,168);
  const l=lens;
- l.clock+=dt*Number($('speed').value)*(1+.65*motion.drift)*(.76+.28*shape.level+.32*shape.density);
+ l.clock+=dt*Number($('speed').value)*(1+.65*motion.drift)*(.76+.28*shape.level+.32*shape.density)*worldPace();
  const phase=l.clock,arc=.68*sin(.37*phase)+.23*sin(.123*phase+.51);
  const pan=arc+.16*(feel.motif-.5)+.32*v.song*(v.pitch-.5)+.20*direction.angle;
  const rise=.63*sin(.28*phase+.68)+.22*cos(.51*phase)+.14*shape.swell;
@@ -3487,6 +3635,7 @@ function paintWorlds(p){
    inkLight=base*a*(1+.62*motion.light)*(weave?1-.64*m*(1-m):1);
    const colors=sceneColors(p,i);
    landscapes[i](colors);
+   lightWorld(i,colors);
    playLights(i,colors);
    ctx.restore()
  }
@@ -3794,7 +3943,11 @@ function drawExpression(p){
 
 function paint(){
  inkLight=generative?(.085+.915*feel.air)*direction.beam:1;
- let p=tintPalette(palettes[$('color').selectedIndex],motion.hue+(expressive?music.hue:0)+(generative?shape.color:0)),n=+$('fold').value,step=tau/n;
+ const look=inWorld()&&timbre.look,base=palettes[$('color').selectedIndex];
+ const wash=look&&mix.chromaShift?timbre.wash:0;
+ const palette=wash?worldPalette(base,look,wash):base;
+ const shift=(expressive?music.hue:0)+(generative?shape.color:0);
+ let p=tintPalette(palette,motion.hue+shift*(1-.84*wash)),n=+$('fold').value,step=tau/n;
  ctx.setTransform(1,0,0,1,w/2,h/2-(embedded?min(32,h*.055):0));ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.fillStyle='#020510';ctx.fillRect(-w/2,-h/2,w,h+40);
  ctx.globalCompositeOperation='lighter';
  const flying=inWorld();
@@ -3804,7 +3957,8 @@ function paint(){
  }else{
    glow(0,0,R*1.34,p[0],.23+.12*heat);glow(0,0,R*.76,p[1],.10+.09*low)
  }
- for(let index=0;index<(910-detail*195)*(generative?.18+.82*feel.air:1);index++){
+ const density=look?1+(look.dust-1)*timbre.wash:1;
+ for(let index=0;index<(910-detail*195)*(generative?.18+.82*feel.air:1)*density;index++){
    const [x,y,z,o]=dust[index];
    let xx=x*w*.53+sin(o+t*.21)*z*R*.06,yy=y*h*.53+cos(o+t*.19)*z*R*.06;
    if(flying){
@@ -5844,6 +5998,255 @@ let performance14=null,selection='Signal',savedTake=null,exportJob=null,scoreTim
 const macroKeys=['energy','complexity','warmth','surprise','space','memory'];
 const defaultParams=()=>Object.fromEntries(macroKeys.map(k=>[k,.5]));
 let params=defaultParams(),kept=null,editTimer=0;
+// The audio in these sessions comes exclusively from eight original Sound
+// recordings. Each entry locates a passage in one take. Peaks are measured
+// from the compressed audio for the waveform and Journey's energy curve.
+const sessions={
+ Grove:{bpm:96,home:[1,1,2,4],about:'Kalimba, woody mallets and interlocking hand drums.'},
+ Hush:{bpm:null,home:[5,2,5,4],about:'Glass and bowed strings blooming in weightless, unmetered space.'},
+ Velvet:{bpm:72,home:[3,3,0,2],about:'Electric piano, brushed rhythms and bass in a late-night room.'},
+ Lumen:{bpm:112,home:[4,4,5,0],about:'Bright arpeggios, wide synths and a rising dance pulse.'}
+};
+const passages={
+ Grove:[{"title":"Understory","start":0.0,"level":0.538,"peaks":"00211e204724231e2b231d1a3423242047241c2637111216120d0e4d3a28255b59403e754b44425142362f8966625f80554d3b372b2c2b281f201e17161497956361f950554a7c664f3e907b8374bc8265d7e4343767532325836e4d4c97725859ff625b42704a3b319b718869aa6d51727c3e35372e191b1d151311"},{"title":"Rain tree","start":10.0,"level":0.817,"peaks":"b08b6465f36e665c9a726c50b4868c79ad7565b3de39385b532a259d7b5956acbb7972ff69736d817b6f58cc8f9a83c57f72534a38395e562a29271d1d1bb1c17271ff7e715b976e5842b98e8a7bc68966cbff3739644e272991794d49b1a35d62ff73766485796253a6777e6c8c6b64578a4344423b313061452f2a"},{"title":"Woodgrain","start":20.0,"level":0.885,"peaks":"c6b47b76ff73937399795c62e79ba08bc18379eadb454669562a2b99814d4bc9b07376db5d6053765e564dbe878f7689676187b24d3b3833262963452e26c1c88078ff9b8f75c48c7561e5b4b0aabf85756c765d514c453f3fa49d6458bfc07e73ffa08c84ba80675ccea2979181726d58835742393734345456322e"},{"title":"Branches","start":30.0,"level":0.866,"peaks":"b2b07d7aff797e85be685d52aa9c96aaeb907765654648714f362b8d785355a4ba8675ff758a6cac916d59b18b8a85be6c6698873c3c45342c257d542f2499b08a7cff929a89f1967a63dfb5c398c39073909b3f3b94602e32564d2c21a8bd7973ff75876fb8776250af8b82766f5a5a5982423e7f532827474b2820"},{"title":"Footfalls","start":40.0,"level":0.662,"peaks":"9fa65957ff253729b1342f1f9f777469ba5e4e3e512f2e674f1a1e7848231b95a7534cf6213c2ca23d2e207a655d5b8c4d519bb837306d41201d3f3c1e169797504fe5253628b8462c1cca7a79b3d0695ed2c12c3079581a1a936448468e93443cff213d2b8b41321ec163648c91564d979048312f281f1b612c1811"},{"title":"Drum circle","start":50.0,"level":0.659,"peaks":"8a8b514fff293a2a76312e1eb3676a779a5c4ff5952f3169491f1a916f4a4ea0a85855ff1f383b85362819a66963638f5f523c3a2d3276561d192310100ca0835051f52037338d413067af776f799f664dc0822a2d6e4f1d1884724747c38e4e54ff28413089383220cc6b686a996b56927b3d3042321f1d54481f18"},{"title":"Clearing","start":60.0,"level":0.175,"peaks":"14050b0a2e110b1535130b071b0a062244170d2c220908221009061c090504240b070535150d0a36120b3b33110a423e130e2414080721150b071609040460251b162a120c0a59130c1b280b07582c160c32240b0a1c1208051c0a05042f0d0908741a120e40150d2336110a432c100b59260c0a1b10060518070503"},{"title":"Night garden","start":70.0,"level":0.394,"peaks":"715a3a307748423b5e3c2f3d5c4343455a37293d3823212c201e1d241515135334232059362e2b6342373569445349642d2738231d1f33231c181d1612116d583b30883a3834524134365c3f4b564c36273f372423291e1b1b21131412513d2c247340433682433641743e464e5c2a2253311b1a1f191b1621161112"}],
+ Grove2:[{"title":"Seedlings","start":0.0,"level":0.586,"peaks":"00485f2a5c5d6445585250455a49493d6d764b38604a7f554e2c2e2fad3b4e35973e313c446a4e493b76555749413a8058624b624aa16a6b413f6f83486a60ad76585a5b6f643e3a3e3429261d1aab7841342c296d4d48303826bd464958ae624c484b5f416e343426221a1f1b517b6750734a9c81b1352554582f54"},{"title":"Treetops","start":10.0,"level":0.819,"peaks":"46bda15e5648625244385b524733624c7cc6ac849d859d6a5b45392ec13e4c8bc5a3918563867e5f3d564a4231665575585256574073736c5a62b2c892a2b1c3917a726a7b73605b6260a97b9574b7c09673918d9c6f65514535b33d4b8eccaa91786f898b54426a6e78657c5e5345302a79508462746363acc9a6a1"},{"title":"Vines","start":20.0,"level":0.718,"peaks":"8fc46254706b675b6861594d5d4e514470a38c7a90768c6a64383632af3e4e3bb4625e4e5364545b457c565c4b43417a555d4b6e5da25f6b4b4271af728c82b77a6a776e736e504850466e5a4f45c09c755b5e5a7a524d443c30be4d4e6dbe967e74686f5e6b4540302d252a2550866c5a7b49a08ab3443656583455"},{"title":"Canopy","start":30.0,"level":0.85,"peaks":"58cac2a99a7291a97c548a876947857171b4bc8eaa8b9465513e382fb8374885c5a69a8e657e795c4252453f306353784c443d45379762544f6bb3c67d98bec0856c665f79705c545b56a683a57aaeaf9c7da39c9f7160453b32b5394c8ecbb19e7d788a865e48727476557a5b5e4a343f86546b627d6474a3c69695"},{"title":"Sapwood","start":40.0,"level":0.725,"peaks":"9cc95f4e776f6f5e676458486153514269a5857483618d5f5e343136b541593db764604d54664f55456e5b594d484076545a4967588763634d4865a96b8d8dad7b6a7e6f726c4e43473d715d564ebc9773605c53755c4939332da941517cc79886837972616b4844363126312c538a605276419c7fb53e3387997081"},{"title":"Fireflies","start":50.0,"level":0.765,"peaks":"83b2554b7d8077666f6255486a504c40809986748866855759332f65a7485147bc6655505465526d54765b65534f40795e604c715a756871505060b4729480af7c6b6a6c6c6e4b42463f7e92a795b8a6ab6c78617661755d4644ae4b6463c18d797678776a6e4b4136593f3c2d5b8f615573439e6eb84a3c8d987c8b"},{"title":"Fern dance","start":60.0,"level":0.781,"peaks":"98af89658585aba7a99c7e6c6d4777576973695686815b50739dbebcbaa99fa4a69e8672509572836c564984716153443737363432339e8c2b2676be9195747e5f568891a5826977766c8e857458738178605d5b5a5d784f3f3a48717c81caa07a624c7c4c7454504d6963534c4d3e3a323f342c4d92231e179e834b"},{"title":"Roots","start":70.0,"level":0.626,"peaks":"56815a4a492978746e5d38303e2f554b787d6b5e5f555a488c61574a763f3d446e7f554937835c62694a403e355d63655c574e4d3b46948e3a3574b8948e78855e57403e5c373c33373e806e5d4e93806f5f575759598d3e4d486465749ab39c86755f61413c2b252638252d1e1d19201726181a645c4f5d3a9e7d66"}],
+ Velvet:[{"title":"Blue hour","start":0.0,"level":0.426,"peaks":"00818069574d4945433f3c3648453b313d3c342c221d18163d3b3124536060514d45403931312e282724221e1e1a1a4d4c392d261b17232b201e3a786655493a332d2b2923211f1918175f5a576420231a142e2b26201a131029505247403e3c32322d282757685870646e6251564932605a5c3e5b59542b57535543"},{"title":"Window seat","start":13.333333,"level":0.759,"peaks":"4f74726f716b5a5552514f544c3d352f433b86749264717d70734237a58f686c6d665c564b4547678b9494b5e4a0989285876d88937e72a27f838b7670478abfb2b58c8d7f676a775d537d7d68595f5e51504043343b826c6871a7a4807073696c6157514a6b717c42788d81805d584241363c363337385661563d47"},{"title":"After hours","start":26.666667,"level":0.814,"peaks":"44a6a893887f6f6356514744403b376a6c3e5a674a331f2522212b5d6a6a629785827c898c8783677b847a94716d8ba38c4c4778786c535a564f5051392a57668177848882dbc8b9957f7b685e5a52475751879e4e6576755b6eb6a29791a69a92a69f8d5a697170716da19eabac72517f7b6e5c405e9aab8c8dafa5"},{"title":"Streetlight","start":40.0,"level":0.834,"peaks":"96867876766d685b47514e3d57512626957176893c201d407994826e9789838f8f8d82827e74766279aa897a8283776f5f52866f7065625f5d605a7373576a7d9a95b3b0977685665b74656a5253886b3f5b5a504f615031333e8d877b9db9ad93848980abb09676659d84638086796d8fa9ae9a839b908a72878b98"},{"title":"Half light","start":53.333333,"level":0.863,"peaks":"91859385817d6a698b755074756d8d9496834ea792848d7e8a7470687b68554f5e594b4041424682936b8c867052536b7b6a827655506677807d6dd0e6c49b8b796e8676746b6e66588184393c385a45428b77697b7c75757e84afb9aea5958c82747a71637d57327d8698938c838c8983918b7b67867eaf83a18e84"},{"title":"Blue smoke","start":66.666667,"level":0.729,"peaks":"70bd6a6e7e684f486e6941756b3228235b445364525d66728a887d9b977669405930676a4b4f55795a201e6c5e292179794f6b6559515e9e66a3a48f7369484d34505b5b5a4f5d531c6162522e2c5a57555f705c4088b7aaa5a5b59b926da17e6f7c61636c6f3f392e796837353f37536c6c607d818f7f8bb1b28dac"},{"title":"Side street","start":80.0,"level":0.763,"peaks":"9b9289797d6c5d5776762e706d576357936b91ad958a908d7d4b4661ab958653aa76647c6352395f5e261d6854241d53503e4d4d412c2978737b6f6a6e6c317046657053472d7e92574983908c928e7d6d82897978769a7c667e8d8372536b63616b60655b7a76653a6e76826e896f5874615070725e73636b929981"},{"title":"Last call","start":93.333333,"level":0.789,"peaks":"626a5159574b43384f5b4f5b87a38e3664595557512f5041404d6180a89d9f87584b747569644c3a2b206d7576786c8d6e67625650473236277d878a726e6b241d778f8f81555d402d5d68686260ada4a5a3a196958a8171718caca68b7a5d3c7683847b7f5e585685a4a2a39a9aa1a39c8e83856b565496ba948c7f"}],
+ Velvet2:[{"title":"Room tone","start":0.0,"level":0.56,"peaks":"007d808277767c717169656666655e6360535a575353584d4f484a414745413b3c2f33312f2c2f2a292a2d292826282323252420221b0d8e877c6e736e6c667d9179807c6d70676863686f655e5d524e4d51504f4e524c4b4a47433f3d3e3b38362d2a27282b28272b282d292f2c292a262a292362999c929892868a"},{"title":"Low light","start":13.333333,"level":0.834,"peaks":"81a8948b84878f8387817b769f9d7e6361559eb0715982625c4a9474b07aa3a3a48e7e7a797e8276665e59898d4038342d76974c4264618e8c7b9ba4907182a7927f797b7677786d6a6e9a97695d59569a8b55496a785241968bb18c9e75a06d4f4040443c5d3d393a9291553d382e7aae4839585992887d7aa688a2"},{"title":"Corner booth","start":26.666667,"level":0.818,"peaks":"90b2988684839081847379699097646a6c578fa66e5d7866624d976dae819497b4634a6f5c768f795a5a5992985242403873a25260695993849384a6837e70a5937f7d776c6a776d6870a2986c5d55578e96655b887c60488977b57b63699d5a3a3a33373761312f2f9a91483433297aa7523948628a828e81ab94a2"},{"title":"Soft brass","start":40.0,"level":0.794,"peaks":"92b097909793988782818581a19e706367599ca98d837d645e4c8058a3687074aa503a3a316c565d32312f8e88332c2922759e4d395e5b9089928aab8d848fa9948873716669736e65679d996e605858839a69589b70595695819f6f606d994a42393735385e3832359192473a372c77ac48385770988c7780ac9099"},{"title":"Rain check","start":53.333333,"level":0.288,"peaks":"8cb6928d8d8b8476786b666895965e7a654874ad664c7c444d5750489d5d534d5a2f2a1e1a19312c161616443f29241e0c1b31131011131e171410100c090508090909070707080607060c0906060505070d06070707060507070a06050808040403030303040203060908060505050507070606070909090a0d090a"},{"title":"Interlude","start":66.666667,"level":0.443,"peaks":"0914141618181d1d212324292b2f2c2f393239393436362c2f2d322d312f2a2b29222023211f201e1c191c1a191a1b191818171e24262688838279726763627a86827e7a6d68696362666968655e545c56544a4d4b493e3b38393d3e3e3a3d3735342f36323633353332312e2e2d2b2d2a2a2217598a847d7a777073"},{"title":"Night bus","start":80.0,"level":0.749,"peaks":"8cb29b8e8c7f807079756869a3895d5750466c6f61595c623d3e775fb07b618db363363a294c4f66262a279c96664a442b4e5233235b6e7f7f8471b4837685b08c837f6d70666d606766a19f71605a59a5a767546b69594a62514143a3a59d57473d373631603731319d8d48312a2b8ba5562f53518a909189a6867e"},{"title":"Blue neon","start":93.333333,"level":0.739,"peaks":"91af8171716b6b6071615f5ca99e6252534c68685f50606742475059ad773e92a26742443b37355d312e2c9899633c342b5b40363370637f7c9487ad908383b5937e777f727274656970959d7462605c94a0634a49595140583f4240a0a094553e393062937551302c9d97412b28248ea1552a2f458a8d928dae9182"}],
+ Hush:[{"title":"Still air","start":0.0,"level":0.471,"peaks":"1e1c201d26281e26252830222628222f2a2c30272e292a2f2a34362c393133353139373a40343f3f39433844463b453d3d443a4640434c404f473d4c414249484a494b52474a4c444c464948454f47484e49575450554d594f4f514d4e514a575056574a515451554e53544b53525b554e5752526553574a4b574b51"},{"title":"Umbra","start":12.0,"level":0.526,"peaks":"514b534f53554858524b59494c5249554a5256504f4749534b4e4d424f434a4944514c4850464f51455043514f4750464d4f4b504c474e4a4e4c4a53464d4d474f4b4850464e4c464d43494c434e42494d404a46484f40494a43494448483f484445463e48463f483e4648464a3e42463d49403f493c46443d4a414a"},{"title":"Penumbra","start":24.0,"level":0.523,"peaks":"4941484442483f4746414a3e4b4e3f5140464b3f4843424c484a4a4054484e4e414f4d4c51414f48424c454c4c434e414748425047484d474c484352474e4949554a4d52494a4e5c5a4f585251544f504a5055484b4f4a514947504948454147444b4a454c444147414844454b404647404f43494e4345494050464c"},{"title":"Helix","start":36.0,"level":0.496,"peaks":"463e4f464247434c4842454045443f444247443e443d3d443a433f3f443c43433f463f40423d464140473c4544424c3f494841474043484046453e4940414a43494a4a4d474b4e444c4950464952454d53464f48454a414a463f4d3d4a49424e404545424a45424d3f47473f4e434b524550434751464c47414b3e48"},{"title":"Orbit","start":48.0,"level":0.469,"peaks":"45434a454748424a45464e3e47463e4541474a494741414b3e46443f463f4343404641404640444540473f42433e473e47483d493e40473f45423e453e42423f453c41443d42403d453a42403d433d44423b42403c433b423c3c443c43403d433c3c453a463e3e453c46433c423d40413b423b3e433c443d3a423a40"},{"title":"Distance","start":60.0,"level":0.45,"peaks":"403c433a3f433b433d3c423b41403b4039433f3c423b3d413b423e3d423b40403c433c3f413a423d3b4239433f3a3e393e423941383b3f37403e3d40383d3e3a443b3e403a3f3e3d403b41403b433c44443c3f3c40443e403e3f4240424340444240454045413e423c444240443f41413e423e41433d423f3e443d43"},{"title":"Dark matter","start":72.0,"level":0.443,"peaks":"3f3c413e3f433e433e3f403b42403b423b40413e413c40413c44423f463b423f3e423b424141463f3d453d45433e413b40413d423b3f403b403c3b423a413d3c423a3e3f39423e3c4338403f393e373d3c3b413b3c3d38413a3d41373e3d3a3e3b3d3e3a403b3c3f38403e393d393f3d393e3a3c3f39403c3d3f3a40"},{"title":"Starlight","start":84.0,"level":0.434,"peaks":"403b3f393e4039403c3c4139414039403a3f3f393f3b3e413a3f3d3b4039403f3b413b3f403a413c3c413a3f3d3c40393f3d3b3e383d3d393f3b3b3e393f3e3b3e393f3e3a3e3b3d3f393f3c3c40393f3d3c40393d3e393f3c3c3e39403d3a3e3a3d3d393c393c3d393e3b3c3d393e3c3c3e3b3d3c3d3f3c3e3e3d41"},{"title":"Afterimage","start":96.0,"level":0.536,"peaks":"3e3f3f3d43423d423e3f443d45423f403c423e3e443b3f413c413c3c444043403d453f41403d433f41473d4341424a4748474d4c424b4b474b4748494c4d4e534f504f4d4e504b515355505b5057605f5a52504d4e4c4e4a4f504e4f4e4b62595150585a4d4e565557535a5d5d59606a5c4d515c5b57504c50555255"},{"title":"Expanse","start":108.0,"level":0.638,"peaks":"575b5a5259585d616265554c5253474d5a58505056665d5d594f494354635b5358706454464759504961524d555b5c58594e4f5f57565954594f5b55626a5d4f5c4c585a6266545d767c754f58576b666b575252666d585954584a60545c6064666265605d656760734d59756e5865525068415f4549474b3e614e53"}],
+ Hush2:[{"title":"First breath","start":0,"level":0.334,"peaks":"20201417262b31282b241d22221f1e2b2d203023333a272c361e2c293324272b251c3229232c3531212731242d26332923241f262a3033311e1f1c34281d353d312f253626332846371f2b2c392c272b3f26383b2d3c3a2f696949423f2f463d422b211e352a3a493030342c3b263028322a333430273f34504b4a4b"},{"title":"Vapor","start":10,"level":0.35,"peaks":"44322c362c3a272e2b3130353130244134504b495e54223b63312a242f3d38244c3834362d4c2a31342c382c37262d3d4e4e2f1a212b2b2b2e313d2f263f3c37352638332c3441272b39451f2a392e2e242a2e332a22212527292a3b3a1c1a3c1e242b283338242525262f3e312e302d3024262e29213127362c1b1f"},{"title":"Suspension","start":20,"level":0.222,"peaks":"2529233c3732342532291f2c2d20273221381c1b1f1f1e25222a1918191c201e1c231d1c17191f211f1a1a171817171e141b201d17171616191a181a1b1b1917221f1b191a1c1c1a161a1917171717141614161614131815161c1b201a211b1c22252324252826272529252825252321232727212221202520231e20"},{"title":"Mirage","start":30,"level":0.344,"peaks":"282727282723261f22262625212220212521221e21222527222022202121262524292b2528292128242b2f302a27272323211f1c1c1f273130322c2922242f2f302a2729292c2b383833343030323c39332928332e3528292d2b3131342f3945464944413e383d4f6d69676a5647454c4f4e523b4844323b33384139"},{"title":"Glass tide","start":40,"level":0.568,"peaks":"57716869644f45484b50534a4049402f3b303d4039444143413b3d353f4342414344434648433a39394447444d5a55525961738387836e503a3f3e3f3e41413c3f5a6f6c62635a504c534e3b4a54534947433c41464b576660503d434647575d52435a5f525a514d524e5e696d635f69665d696c4c49525c59544d58"},{"title":"White light","start":50,"level":0.627,"peaks":"515153606c6a635e6b625f6f614c4a555c58524c5d6f6867626c7f826c545362706d68605b6976716553424152585550495169797f979f88786463737d795b52646b645b5d676f6e665d514d43473535485353525751433e414542384144443e494840343e3d44403b424448534b45393e4749464044454c5b5b5449"}],
+ Lumen:[{"title":"Horizon","start":0.0,"level":0.752,"peaks":"00407b7b643d454d66938a7a63525a5a79977d6856535e50918d7b61594b584d8f88776155555279988167524f5b577a8c846f685561598f877f625e57524d90887b684d41576499846c55575d5e788e7f6b62555c5a8b8b7d665950594d9d8b7666575b5a689e84705f5e605d7d90816d615455568c8c7d6e544c5b"},{"title":"Prism","start":8.571429,"level":0.775,"peaks":"4d8c8979634e4455579685746561605b76927e695a5459598f8d7d5f5a525b4d92897562585656649a87685a5856578694856b57525e558d8b7f595349544592887e69444d5b678c8d7b6a5d64727c98816b66616b6090887b666257635c918c806b69616a68968d796462716a8894806c5d4a5850888b7d59534a52"},{"title":"Refraction","start":17.142857,"level":0.797,"peaks":"528c87816640475461948b776858565786967c665c5a5256908e7965544c59568e8a7b6958535d779a8974605c695b739484696e5c5e5b92847d675a5c5d608b8b79695a4d5967957c7269716f6a828f82735f566f6689988674645e6a6d928b7d7265676e6e9782816f665c618493827178665a5a85907e6660575a"},{"title":"First light","start":25.714286,"level":0.812,"peaks":"61928f91815b4e636c9386786869636c8890826a6161635c89928467655c6356948f7a605b5a687096886d6267626685978169564c575a8f8c7e5e5e586b5a89897e635b525f689189775a646b647e95887964666c6a8893857e6e62646d92897c736f6a7377948b736b68686a80917e6d605b5956888c7e6b5c4f57"},{"title":"Halo","start":34.285714,"level":0.802,"peaks":"5c7f867e7355565e668b7f67615d5b5e758c7b666d6a695d868e7d5e655a605d8a786d5a6368646e8f8171676561677a8885776c62696985807d6766606450836f73696062585d887e636863727c838d7a7c7470866c8a8a8479706567568a897e6d625e6c638e8a6b70706762728b7e7169675e5b8a8e7e736b5a6a"},{"title":"Overlook","start":42.857143,"level":0.796,"peaks":"66877d7e70545f6b638b84746d686765758b796c5f62605a8d8a85715d5868598c8774646560656d928173686765617d8a7f6f645c5f5c8781795c6456605d817d7a675f586270867a6e6b6b707079877c7169686e76888276616560655f82827567726a6d6a8683756e696f6b788a7b70695a6a6879827d69534b64"},{"title":"Daybreak","start":51.428571,"level":0.564,"peaks":"5a8074655152475755525356555c4d4b5d545d514b4453575d535d65594359574f565c5c6055604b5b6258585e7154584c595858605a505d585b5b575854575448554b524a524a484f4d4d47504c5554443e4d495155453f47444f414e4149384b3c3f3f4b414544413b3e4441463b372d42384139443a4139454140"}],
+ Lumen2:[{"title":"Glimmer","start":0.0,"level":0.046,"peaks":"010101020203030302020203040404030303040606060606040303030305050503020303030405040404030403050404040303040505050405050605040405050705040406060806080808070a0807070809090807090b0a0a0a0a0a09080808080a090c0c0c0e0d0b0b0d0b0c0a0806080b0c0c0c0d0c0a0a0a0a0b"},{"title":"Sunrise","start":8.571429,"level":0.16,"peaks":"0a090a080b090a0b0c0a0a0b0a0b0d0e0e0c0c0f0f101712100f10120f11100f100d0d0d0d0f14150f0d0e101313130f1011121215181a1816161315191d191619161618181a1e19171a161e201719191e1c171a1d20231e1c1b1f241e191d1d201d1b1e2327241e221d25201a1e1e1d1e1e22201c201a1e1d1c1e29"},{"title":"Ascent","start":17.142857,"level":0.544,"peaks":"2b29252e31352e3835322e3432322f3e4241373d3a372d373936454a4a4b5b5451484847453c605b5c4f58565a4f4e4b4e49544e553d474241474a4740363e4541404243384c4a4c43525054464a4c4b53605e6156655f5d505e5d615a605f57565757546260625b6065686660564c5569626357645e5e5d5e564d63"},{"title":"Blue sky","start":25.714286,"level":0.71,"peaks":"5e5c595c5a564a705d5448685c5b4b4e4c495b706a68636e69685865665e585858555a5c5b4f6b6a6a5b6b66675b6c6a6b656d64674a504a49545d5a55616863667679776c746d6f665a5454515751505e726b727378726f6b7775707675736c7877776e594b473c716c7267746e6e617377727075716c686b645f6a"},{"title":"Sunlit","start":34.285714,"level":0.662,"peaks":"6c6c64575149435c5a675f655d5440403c43515b5a59767b7570777f797a4c4d4e4e565a5b4e7b7a796c7a75795c58575a616c6d785c615f5f6a75767c6b6c6766474745405f5a5c577c777e7360585e5e6460616666666d757476774d4747484a45423c504c4c453f363648615a574f5e5d5c3a3c3e3958636a6a32"},{"title":"Summit","start":42.857143,"level":0.663,"peaks":"2c2a2b585c6a60594b4a406e5c5c4948494d4948494b676b67656e747473887d7c75786d675c736e70656c635f577a7477727770724c4140406b7574705f6c6e6e6f6d6d5e7f78776a716b6a565a554e424b4a424f55534b484e46444f555651686b70656b686b664f4c4c424846454048454550595c5a504c544a99"},{"title":"Radiance","start":51.428571,"level":0.878,"peaks":"985f5b57626c6293977067737b7181a18f6e697a726c81937667767e7e7595957671878c897a9689716d887f808ba6796a616f6b6c869b6c6f7d83817b9e985f6083837a709a8b626f8980828ba58264707b70728a9d6e5b7a7f767399925c5e66646a65a48d69657675707fa67f616b7776728b9c775e75817c749e"},{"title":"Afterglow","start":60.0,"level":0.857,"peaks":"995756707676669992675c6866627da08c6861756e6d8897725b7480827e959271787f7d7c6b978c6a6d7b80837d9a835b687779738597757c757670639495676077787a74988b555b7a7d7e779e82626678787187957764626f686d9196666c757a7d7b9595747b73746e759a856c6f7c7c7b86947242555b5b538b"}]
+};
+function sessionTempo(mood){
+ return mood==='Hush'?'Beatless':tempos[mood]+' BPM'
+}
+function sessionPart(mood,seed,index,plan){
+ const profile=sessions[mood],ambient=mood==='Hush';
+ const salt={Grove:71593,Velvet:192301,Hush:393911,Lumen:187991}[mood];
+ // For unmetered audio this is a private three-second editing grid.
+ const bpm=profile.bpm||80,span=960/bpm,duration=8*span;
+ function rnd(n,k=0){
+   let a=seed^salt^Math.imul(n+11,0x9e3779b9)^Math.imul(k+1,0x85ebca6b);
+   a=Math.imul(a^(a>>>16),0x7feb352d);
+   a=Math.imul(a^(a>>>15),0x846ca68b);
+   return ((a^(a>>>16))>>>0)/4294967296
+ }
+ // Stay within a single performance per movement. This preserves the
+ // original recording's tuning, balance and room across the edits.
+ const opening=plan[0].pin;
+ const side=opening?opening.side:((seed&1)+index)%2;
+ const reel=mood+(side?'2':''),list=passages[reel];
+ const sections=[],phrases=[],curve=[],used=new Set(),worlds=new Set();
+ const pick=(items,r)=>items[Math.floor(r*items.length)];
+ const home=pick(profile.home,rnd(-1)),phase=index%4;
+ const startChoices=ambient?[0,1,3]:mood==='Lumen'&&side?[1,2,3]:[0,1,2,3];
+ const homeCut=pick(startChoices,rnd(-2));
+ let prev=-1,world=-1;
+ for(let i=0;i<8;i++){
+   const {controls:c,pin}=settingAt(plan,4*i);
+   const r=k=>rnd(8*index+i,k+3);
+   const available=list.map((_,j)=>j).filter(j=>j!==prev&&!(mood==='Lumen'&&side&&!j));
+   const unused=available.filter(j=>!used.has(j));
+   let id;
+   if(pin&&pin.side===side&&(i===0||i===6||i===3&&c.memory>.72))id=pin.cut;
+   else if(!i)id=phase===0||phase===3?homeCut:pick(startChoices,r(0));
+   else if(i===6&&!(mood==='Lumen'&&side&&prev===6)&&r(1)<c.memory*.91&&sections[0].theme!==prev)id=sections[0].theme;
+   else{
+     // Prefer uninterrupted stretches of the recording at low complexity.
+     // Lumen's soaring final section and Hush's long breath get room to land.
+     const pool=unused.length?unused:available;
+     let best=-Infinity;
+     for(const j of pool){
+       const value=list[j].level;
+       const bias=(value-.5)*(c.energy-.5)*3;
+       let weight=r(11+j)*(.37+c.surprise*1.5)+bias;
+       if(j===prev+1)weight+=(ambient?.89:1.03)*(1-c.complexity);
+       if(i===3||i===7)weight+=.63-value;
+       if(i===5)weight+=value;
+       if(mood==='Lumen'&&side){
+         if(j===6&&i<4||j===7&&i<5)weight-=4;
+         if(j===6&&i===5||j===7&&prev===6)weight+=4;
+         if(j===6&&i===4)weight-=2
+       }
+       if(mood==='Grove'&&i===3&&value<.45)weight+=1.3;
+       if(weight>best){id=j;best=weight}
+     }
+   }
+   if(id===prev&&!(pin&&pin.cut===id))id=pick(available,r(2));
+   const clip=list[id],returning=used.has(id),theme=id;
+   const energy=Math.min(1,clip.level*(ambient?.69:1));
+   const impact=ambient?.025:mood==='Lumen'&&side&&id===6&&i>0?.94:Math.max(.035,Math.min(.94,(energy-(sections.at(-1)?.energy??energy))*1.7));
+   const all=[0,1,2,3,4,5].filter(v=>v!==world),fresh=all.filter(v=>!worlds.has(v));
+   const remembered=sections.find(c=>c.theme===id)?.world;
+   if(i===0&&(phase===0||phase===3))world=home;
+   else if(remembered!=null&&!fresh.length&&remembered!==world)world=remembered;
+   else world=pick(fresh.length?fresh:all,r(30));
+   const cue={theme,world,returning,title:clip.title,offset:clip.start,peaks:clip.peaks,
+     start:i*span,end:(i+1)*span,energy,impact,form:[1,0,2,4,3,1][world],
+     kind:i===0?'Intro':i===7?'Outro':energy<.36?'Breakdown':impact>.72?'Drop':'Passage',
+     hue:rnd(id,45),orient:rnd(id,46)*2-1,
+     width:.9+.22*r(33),tone:(r(32)-.5)*.23};
+   sections.push(cue);phrases.push({side,cut:id});
+   for(let k=0;k<16;k++){
+     const p=Math.round(k*123/15)*2;
+     curve.push(Math.min(1,parseInt(clip.peaks.slice(p,p+2),16)/188))
+   }
+   prev=id;used.add(id);worlds.add(world)
+ }
+
+ const map={duration,curve,sections,peak:sections.find(c=>c.kind==='Drop')||null};
+ return {mood,seed,index,plan,version:18,session:true,reel,bpm,ambient,bars:32,phrases,
+   arc:['Prelude','Departure','Interlude','Homecoming'][phase],events:[],map}
+}
+
+// Only load a take when needed. Offline builds carry the same bytes inline.
+// Decode at the export rate even on phones with a 48 kHz output clock.
+const audioReels=new Map();
+async function openReel(tag){
+ if(audioReels.has(tag)){
+   const audio=audioReels.get(tag);audioReels.delete(tag);audioReels.set(tag,audio);
+   return audio
+ }
+ const request=(async()=>{
+   const reel=$('reel-'+tag);
+   let input;
+   if(reel.dataset.src){
+     const response=await fetch(reel.dataset.src);
+     if(!response.ok)throw Error('Could not load '+tag);
+     input=await response.arrayBuffer()
+   }else{
+     const raw=atob(reel.textContent.trim()),bytes=new Uint8Array(raw.length);
+     for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+     input=bytes.buffer
+   }
+   const decoder=new OfflineAudioContext(2,1,44100);
+   const buffer=await decoder.decodeAudioData(input);
+   const mood=tag.replace(/2$/,''),span=960/(sessions[mood].bpm||80);
+   if(buffer.duration<passages[tag].at(-1).start+span-.06)throw Error('Incomplete audio');
+   return [buffer.getChannelData(0),buffer.getChannelData(Math.min(1,buffer.numberOfChannels-1))]
+ })();
+ audioReels.set(tag,request);
+ // Scheduled chunks retain their own data. Two takes suffice during a switch.
+ if(audioReels.size>2)audioReels.delete(audioReels.keys().next().value);
+ try{return await request}
+ catch(e){if(audioReels.get(tag)===request)audioReels.delete(tag);throw e}
+}
+
+// Non-destructive stereo edits on Sound recordings. Work one bar at a time
+// and accept the same scheduled replacement and cancellation as other moods.
+function sessionEditor(score,source,fromBar,emit){
+ const [left,right]=source,sr=44100,list=score.map.sections;
+ const frame=b=>Math.round(b*240*sr/score.bpm);
+ const end=frame(32),span=960/score.bpm;
+ const seamless=i=>i>0&&Math.abs(list[i].offset-list[i-1].offset-span)<.001;
+ const fadeLength=score.ambient?2.4:score.mood==='Grove'?.043:.071;
+ const limit=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+ const ease=x=>x*x*(3-2*x);
+ const preset=b=>settingAt(score.plan,b).controls;
+ function profile(b){
+   b=limit(b,0,31);
+   const cue=list[b>>2],c=preset(b);
+   return {width:cue.width*(.5+c.space),energy:.86+.28*c.energy,
+     warmth:limit(c.warmth+cue.tone,0,1),detail:.34*(c.complexity-.5)}
+ }
+ let bar=fromBar;
+ return function editBar(){
+   const start=frame(bar),stop=frame(bar+1),count=stop-start,i=bar>>2,clip=list[i];
+   const l=new Float32Array(count),r=new Float32Array(count);
+   const a=profile(bar-1),b=profile(bar);
+   const startAt=frame(4*i),endAt=frame(4*i+4),offset=Math.round(clip.offset*sr);
+   const xfade=Math.round(fadeLength*sr),inPoint=offset+start-startAt;
+   const prior=i?Math.round((list[i-1].offset+span)*sr):0;
+   // An outgoing tail is only used if it is actually present in this take.
+   const cross=i&&!seamless(i)&&prior+xfade<left.length;
+   const prevFade=i&&!seamless(i)&&!cross;
+   const outgoing=i<7&&!seamless(i+1)&&Math.round((clip.offset+span)*sr)+xfade>=left.length;
+   const ramp=Math.round(sr*(score.ambient?.85:.21)),edge=Math.round(sr*.016);
+   const fadeIn=score.ambient?sr*.72:edge,fadeOut=score.ambient?sr*1.35:sr*.075;
+   // Start the broad tone filters just before a bar so a live edit and
+   // the same edit replayed from a link have identical filter history.
+   let loL=0,loR=0,hiL=0,hiR=0;
+   for(let j=-700;j<count;j++){
+     const pos=inPoint+j,k=start+j,local=k-startAt,rest=endAt-k;
+     let x=left[pos]||0,y=right[pos]||0;
+     if(cross&&local<xfade){
+       const u=ease(limit(local/xfade,0,1));
+       const g=Math.sqrt(u),h=Math.sqrt(1-u);
+       x=x*g+left[prior+local]*h;y=y*g+right[prior+local]*h
+     }
+     loL+=.022*(x-loL);loR+=.022*(y-loR);
+     hiL+=.36*(x-hiL);hiR+=.36*(y-hiR);
+     if(j<0)continue;
+     const u=ease(Math.min(1,j/ramp));
+     const warmth=a.warmth+(b.warmth-a.warmth)*u,energy=a.energy+(b.energy-a.energy)*u;
+     const width=a.width+(b.width-a.width)*u,detail=a.detail+(b.detail-a.detail)*u;
+     const air=.45-1.07*warmth+detail,weight=.64*(energy-1)+.30*(warmth-.5);
+     x+=air*(x-hiL)+loL*weight;y+=air*(y-hiR)+loR*weight;
+     const spread=(x-y)*.5*(width-1);
+     let gain=energy;
+     if(k<fadeIn)gain*=ease(k/fadeIn);
+     if(end-k<fadeOut)gain*=ease((end-k-1)/fadeOut);
+     if(prevFade&&local<edge)gain*=ease(local/edge);
+     if(outgoing&&rest<edge)gain*=ease((rest-1)/edge);
+     if(left.length-pos<edge)gain*=ease(limit((left.length-pos-1)/edge,0,1));
+     const norm=gain/Math.max(1,Math.max(Math.abs(x+spread),Math.abs(y-spread))*gain/.96);
+     l[j]=(x+spread)*norm;r[j]=(y-spread)*norm
+   }
+   bar++;emit(l,r,stop,end);
+   return bar<32
+ }
+}
+function queueSession(part,p,fromBar,accept){
+ const valid=()=>performance14===p&&!part.canceled;
+ const fail=()=>{
+   if(!valid())return;
+   if(p.edit===part){dropEdit(p);p.intent=false;p.changeAt=null;p.applied=null;musicUI(true)}
+   else stop();
+   notify(window.location?.protocol==='file:'?'Open the packed Afterbloom.html file for offline playback.':'Could not open this recording. Check your connection and press Play music to retry.')
+ };
+ openReel(part.score.reel).then(source=>{
+   if(!valid())return;
+   const next=sessionEditor(part.score,source,fromBar,(l,r,pos,end)=>accept({l,r,pos,end}));
+   function run(){
+     if(!valid())return;
+     try{
+       // Keep a rolling window instead of allocating the whole movement.
+       const last=part.chunks.at(-1);
+       if(last&&last.end-playPosition(p)>12){part.timer=setTimeout(run,360);return}
+       if(next())part.timer=setTimeout(run,12)
+     }catch(e){fail()}
+   }
+   run()
+ }).catch(fail)
+}
+async function exportSession(job,score,accept,fail){
+ try{
+   const source=await openReel(score.reel);
+   if(exportJob!==job)return;
+   const total=Math.round(score.map.duration*44100);
+   const l=new Float32Array(total),r=new Float32Array(total);
+   const next=sessionEditor(score,source,0,(x,y,pos)=>{
+     l.set(x,pos-x.length);r.set(y,pos-y.length);accept({progress:pos/total})
+   });
+   function run(){
+     if(exportJob!==job)return;
+     try{
+       if(next())setTimeout(run,5);
+       else accept({bytes:bloomWav(44100,l,r)})
+     }catch(e){fail()}
+   }
+   run()
+ }catch(e){fail()}
+}
+function drawPassage(cue){
+ const paths=['','',''];
+ for(let j=0;j<124;j++){
+   const y=1+Math.round(parseInt(cue.peaks.slice(j*2,j*2+2),16)*.112);
+   paths[y>19?1:y>10?2:0]+='M'+(1.5+j*317/123).toFixed(1)+' '+(31-y)+'v'+2*y
+ }
+ for(let i=0;i<3;i++)$('roll'+i).setAttribute('d',paths[i])
+}
+
 function settingAt(list,bar){
  let entry=list[0];
  for(const a of list){if(a.bar>bar)break;entry=a}
@@ -5853,6 +6256,7 @@ function currentPreset(bar=0){return {bar,controls:{...params},pin:kept}}
 function encodedPreset(a){
  const word=n=>n.toString(36).padStart(2,'0');
  let t=a.bar.toString(36)+macroKeys.map(k=>word(Math.round(100*a.controls[k]))).join('');
+ if(a.pin?.cut!=null)return t+'x'+a.pin.side+a.pin.cut.toString(36);
  if(a.pin){
    t+=word(a.pin.root);
    a.pin.notes.forEach((n,i)=>{t+=word(n)+Math.round(a.pin.times[i]*96).toString(36).padStart(3,'0')})
@@ -5860,7 +6264,7 @@ function encodedPreset(a){
  return t
 }
 function encodePlan(plan){return plan.map(encodedPreset).join('.')}
-function decodePlan(str){
+function decodePlan(str,mood){
  const entries=[],read=s=>parseInt(s,36);
  for(const t of str.split('.')){
    if(t.length<13||!/^[a-z0-9]+$/.test(t))return;
@@ -5872,7 +6276,12 @@ function decodePlan(str){
      controls[macroKeys[i]]=x/100
    }
    let pin=null;
-   if(t.length>13){
+   if(t.length>13&&sessions[mood]){
+     if(!/^x[01][0-9]$/.test(t.slice(13)))return;
+     const side=read(t[14]),cut=read(t[15]);
+     if(!passages[mood+(side?'2':'')][cut])return;
+     pin={side,cut}
+   }else if(t.length>13){
      const root=read(t.slice(13,15)),count=(t.length-15)/5;
      if(!Number.isInteger(count)||count<3||count>8||root<48||root>59)return;
      const notes=[],times=[];
@@ -5893,25 +6302,32 @@ function musicHash(s){
  const first=encodePlan(s.plan),pre=s.previous?encodePlan(s.previous):'';
  return '#music='+s.version+'-'+id+(first===encodePlan([{bar:0,controls:defaultParams(),pin:null}])&&!pre?'':'~'+first)+(pre?'~'+pre:'')
 }
+function localReplay(s){
+ return !!s?.session&&(embedded||!['http:','https:'].includes(window.location?.protocol))
+}
 function takeURL(s){
  const loc=window.location;
+ if(localReplay(s))return musicHash(s);
+ if(s.session)return loc.href.split(/[?#]/)[0]+musicHash(s);
  return (loc?.protocol==='https:'&&!embedded?loc.href.split(/[?#]/)[0]:'https://leemark.github.io/afterbloom/')+musicHash(s)
 }
 function readTake(){
  const h=window.location?.hash||'';
  if(h.length>3800)return;
- const match=/^#music=(15-|17-)?(Signal|Tide|Ember)-(\d{1,10})-(\d{1,9})(?:~([.a-z0-9]+)(?:~([.a-z0-9]+))?)?$/.exec(h);
+ const match=/^#music=(15-|17-|18-)?(Signal|Tide|Ember|Grove|Hush|Velvet|Lumen)-(\d{1,10})-(\d{1,9})(?:~([.a-z0-9]+)(?:~([.a-z0-9]+))?)?$/.exec(h);
  if(!match||+match[3]>4294967295||+match[4]<1)return;
  const take={mood:match[2],seed:+match[3],index:+match[4]-1};
+ if((match[1]==='18-')!==!!sessions[take.mood])return;
+ if(sessions[take.mood]&&match[6])return;
  if(!match[1])return match[5]?undefined:take;
- const plan=match[5]?decodePlan(match[5]):[{bar:0,controls:defaultParams(),pin:null}];
+ const plan=match[5]?decodePlan(match[5],take.mood):[{bar:0,controls:defaultParams(),pin:null}];
  const previous=match[6]?decodePlan(match[6]):null;
  if(!plan||match[6]&&(!previous||!take.index))return;
  return {...take,version:parseInt(match[1],10),plan,previous}
 }
 function freshTake(mood){
  const seed=newSeed();
- return {mood,version:17,seed,index:0,plan:[currentPreset()],previous:null}
+ return {mood,version:sessions[mood]?18:17,seed,index:0,plan:[currentPreset()],previous:null}
 }
 // Give a piece its own view of the six worlds. The route has an independent
 // random stream so art direction can never change a note or a drum fill.
@@ -5954,6 +6370,7 @@ function route17(s){
 }
 
 function scoreFromPlan(mood,seed,index,plan,version=15){
+ if(version===18)return sessionPart(mood,seed,index,plan);
  let s;
  const events=[];
  for(let i=0;i<plan.length;i++){
@@ -5982,7 +6399,7 @@ function scoreFor(take){
  if(take.version==null)return makeMovement(mood,seed,index);
  const s=scoreFromPlan(mood,seed,index,plan,take.version);
  s.previous=take.previous||null;
- if(index){
+ if(index&&!s.session){
    const prior=scoreFromPlan(mood,seed,index-1,s.previous||[plan[0]],take.version);
    s.leadIn={events:prior.events.filter(e=>e.beat>=96),soundSeed:prior.soundSeed,plan:prior.plan}
  }
@@ -5991,6 +6408,7 @@ function scoreFor(take){
 function followingScore(s){
  if(s.version==null)return makeMovement(s.mood,s.seed,s.index+1);
  const first={...s.plan.at(-1),bar:0};
+ if(s.session)return scoreFor({version:18,mood:s.mood,seed:s.seed,index:s.index+1,plan:[first]});
  // Each bar has an independent note seed. Only the final eight bars can
  // contribute to the next movement's instrument and effects preroll.
  const prior=[{...settingAt(s.plan,24),bar:0},...s.plan.filter(a=>a.bar>24)];
@@ -6006,7 +6424,8 @@ function releaseDownload(){
  link.removeAttribute('href');link.hidden=true;lastDownload=null;
  $('exportStatus').textContent=''
 }
-const tempos={Signal:80,Tide:66,Ember:98};
+const tempos={Signal:80,Tide:66,Ember:98,...Object.fromEntries(
+ Object.entries(sessions).map(([m,s])=>[m,s.bpm]))};
 const musicVisible=()=>mode==='music'&&!stream&&!asking;
 const performing=()=>musicVisible()&&!!performance14;
 function newSeed(){
@@ -6141,6 +6560,7 @@ function prepareMusic(p,score,base,fromBar=0,replacing=false){
    part.timer=setTimeout(tick,1)
  }
  part.began=performance.now();
+ if(score.session){queueSession(part,p,fromBar,accept);return}
  try{part.worker=synthWorker({format:'listen',score,fromBar},accept,recover)}
  catch(e){recover()}
 }
@@ -6168,7 +6588,7 @@ function commitChanges(p){
  if(s.version==null)return;
  const t=playPosition(p)-base;
  // Leave enough time for a worker to reconstruct the ringing notes at the cut.
- const bar=Math.min(32,Math.ceil((t+(p.gain?(p.runway||1.05):.0001))*s.bpm/240));
+ const bar=Math.min(32,Math.ceil((t+(p.gain?(p.runway||(s.session ? .22 : 1.05)):.0001))*s.bpm/240));
  const next=bar===32,src=next?followingScore(s):s,edge=base+Math.round(s.map.duration*44100)/44100;
  const at=next?0:bar;
  const plan=src.plan.filter(a=>a.bar<at);
@@ -6176,7 +6596,7 @@ function commitChanges(p){
  if(!plan.length||encodedPreset({...plan.at(-1),bar:at})!==encodedPreset(target))plan.push(target);
  const score=scoreFromPlan(s.mood,s.seed,src.index,plan,s.version);
  score.previous=src.previous;score.leadIn=src.leadIn;
- if(next){
+ if(next&&!s.session){
    score.previous=[{...settingAt(s.plan,24),bar:0},...s.plan.filter(a=>a.bar>24)]
  }
  p.changeAt=next?edge:base+bar*240/s.bpm;
@@ -6187,7 +6607,7 @@ function changeSettings(){
  syncSliders();forgetFragment();
  const p=performing()?performance14:null;
  if(!p){
-   if(savedTake?.version>=15)savedTake={...savedTake,plan:[currentPreset(),...savedTake.plan.slice(1)]};
+   if(savedTake?.version>=15&&musicVisible())savedTake={...savedTake,plan:[currentPreset(),...savedTake.plan.slice(1)]};
    musicUI(true);return
  }
  if(p.parts[0].score.version==null)return;
@@ -6209,7 +6629,7 @@ function wireShape(){
      if(!s?.phrases)return;
      const i=Math.min(7,Math.floor(musicClock()*s.bpm/960));
      kept=s.phrases[i];
-     $('pinPhrase').title='Reuse this melody with another arrangement'
+     $('pinPhrase').title=s.session?'Open the next mix with this clip':'Reuse this melody with another arrangement'
    }
    changeSettings()
  };
@@ -6236,6 +6656,21 @@ function shapeUI(p,s,bar,force){
    if(legacy)$('shapeMusic').open=false;
    $('pinPhrase').hidden=legacy||(!s&&!kept);
    $('arcName').textContent=s?.arc||'';
+   const recorded=!!sessions[selection];
+   $('composer').dataset.recording=String(recorded);
+   for(const item of $('exportKind').options)if(item.value!=='wav')item.hidden=item.disabled=recorded;
+   if(recorded)$('exportKind').value='wav';
+   $('exportKind').hidden=recorded;
+   $('exportNow').textContent=recorded?'Export WAV':'Export';
+   for(const [id,a,b] of [['energy','Soft','Full'],['complexity','Smooth','Detailed'],['warmth','Bright','Mellow'],['space','Narrow','Wide']]){
+     const labels=$(id+'Scale').children;
+     for(const [j,text] of [a,b].entries()){
+       const part=labels[j];
+       if(!part.dataset.initial)part.dataset.initial=part.textContent;
+       part.textContent=recorded?text:part.dataset.initial
+     }
+   }
+   $('shapeTitle').textContent=recorded?'Shape mix':'Shape music';
  }
  if(p?.changeAt!=null&&playPosition(p)>=p.changeAt-.00001&&!p.edit&&!editTimer){
    p.intent=false;p.changeAt=null
@@ -6244,14 +6679,15 @@ function shapeUI(p,s,bar,force){
  if(preset&&!p.intent&&p.applied!==preset){
    params={...preset.controls};kept=preset.pin;p.applied=preset;syncSliders()
  }
- const pin=$('pinPhrase'),text=kept?'Release phrase':'Keep this phrase';
+ const pin=$('pinPhrase'),text=sessions[selection]?(kept?'Release clip':'Keep this clip'):(kept?'Release phrase':'Keep this phrase');
  if(force||pin.textContent!==text){
    pin.setAttribute('aria-pressed',String(!!kept));pin.textContent=text;
-   pin.title=kept?'Let the melody evolve freely again':'Keep this four-bar melody for a new arrangement'
+   pin.title=sessions[selection]?(kept?'Let the next movement choose freely':'Open a new mix with this recorded passage'):
+     kept?'Let the melody evolve freely again':'Keep this four-bar melody for a new arrangement'
  }
  const cue=p?.changeAt==null?'':Math.round((p.changeAt-p.parts[0].base)*s.bpm/240)+1;
- const message=p?.intent?(cue?(cue>32?'Changes on the next movement':'Changes at bar '+cue):'Preparing changes…'):
-   kept?'Phrase kept · Try New piece':'';
+ const message=p?.intent?(cue?(cue>32?'Changes on the next movement':s.ambient?'Changes at '+clockLabel((cue-1)*240/s.bpm):'Changes at bar '+cue):'Preparing changes…'):
+   kept?(sessions[selection]?'Clip kept · Try New mix':'Phrase kept · Try New piece'):'';
  if($('editStatus').textContent!==message)$('editStatus').textContent=message;
  const busy=!!p&&(!!p.edit||!!editTimer||(p.intent&&cue>32));
  $('copyPiece').disabled=$('replayPiece').disabled=busy;
@@ -6293,6 +6729,7 @@ function switchMusic(mood,take=null,play=true){
  if(fromLink&&(mood!==fromLink.mood||take?.seed!==fromLink.seed||take?.index!==fromLink.index)){
    try{window.history.replaceState(window.history.state,'',window.location.href.split('#')[0])}catch{}
  }
+ if(mood!==selection&&(sessions[selection]||sessions[mood]))kept=null;
  stop();stopMusic(false);dropPlan();mode='music';selection=mood;savedTake=take;
  if(take)loadPreset(take);
  if(link){URL.revokeObjectURL(link);link='';song.removeAttribute?.('src');song.load?.()}
@@ -6308,6 +6745,7 @@ function showNotes(p,s,i){
  const key=s.index+'-'+i;
  if(p.roll===key)return;
  p.roll=key;
+ if(s.session)return drawPassage(s.map.sections[i]);
  const paths=['','',''];
  for(const e of s.events){
    const beat=e.beat-i*16;
@@ -6329,19 +6767,23 @@ function musicUI(force=false){
    if(lastDownload&&!sameTake(lastDownload,s))releaseDownload();
    put('moodLabel',musicVisible()?selection:'Music');
    $('musicButton').setAttribute('aria-label','Music controls'+(musicVisible()?' · '+selection:''));
-   put('musicHelp',s?'Replay restarts this movement. Copy link saves it for another listen.':'Each piece evolves continuously. Choose a mood for a fresh start.');
+   put('musicHelp',sessions[selection]?'Each movement draws from one of two recordings. New mix rearranges the passages.':s?'Replay restarts this movement. Copy link saves it for another listen.':'Each piece evolves continuously. Choose a mood for a fresh start.');
    $('musicHelp').hidden=!musicVisible();
    for(const name of Object.keys(tempos))$('mood'+name).setAttribute('aria-pressed',String(name===selection&&musicVisible()));
    $('pieceView').hidden=!s;$('bounceBox').hidden=!s&&!exportJob;
+   const local=localReplay(s);
+   put('copyPiece',local?'Copy ID':'Copy link');
+   $('copyPiece').title=local?'Append this ID to the address of your Afterbloom file':'Copy a link to replay this movement';
+   $('pieceLink').setAttribute('aria-label',local?'Replay ID':'Replay link');
    $('replayPiece').hidden=$('copyPiece').hidden=!s;
-   $('newPiece').textContent=s?'New piece':savedTake?'Play saved movement':musicVisible()?'Play music':'Play '+selection;
+   $('newPiece').textContent=s?(s.session?'New mix':'New piece'):savedTake?'Play saved movement':musicVisible()?'Play music':'Play '+selection;
    if(lastShared!==s)$('pieceLink').hidden=true;
-   put('musicAbout',selection==='Tide'?'Floating strings, scattered bells and a slow pulse.':
+   put('musicAbout',sessions[selection]?.about||(selection==='Tide'?'Floating strings, scattered bells and a slow pulse.':
      selection==='Ember'?'A darker synth pulse with syncopated bass and crisp hats.':
-     'Warm keys, drifting chords and a broken beat.');
+     'Warm keys, drifting chords and a broken beat.'));
    if(!musicVisible())put('musicAbout','Choose a mood to switch to generative music.');
    if(!s&&!exportJob)put('exportStatus','');
-   if(musicVisible()&&!s)put('info',savedTake?selection+' · Saved movement':'Generative music · '+tempos[selection]+' BPM');
+   if(musicVisible()&&!s)put('info',savedTake?selection+' · Saved movement':selection+' · '+sessionTempo(selection));
    $('exportNow').disabled=!!exportJob||!s;
    $('exportKind').disabled=!!exportJob;
  }
@@ -6349,26 +6791,26 @@ function musicUI(force=false){
  if(!s)return;
  if(force||p.lastBar!==bar){
    p.lastBar=bar;
-   put('info',s.mood+' · '+(playing?label:'Paused')+' · '+s.bpm+' BPM');
+   put('info',s.mood+' · '+(playing?label:'Paused')+' · '+sessionTempo(s.mood));
    put('passage',label+(s.map.sections[i].returning?' ↺':''));
-   put('chord',s.chords[bar]);
-   put('musicNumber','Movement '+(s.index+1)+' · '+s.key);
-   put('saveTitle','Export movement '+(s.index+1));
-   put('saveHint','32 bars · '+clockLabel(Math.round(s.map.duration))+' · '+s.bpm+' BPM');
+   put('chord',s.session?(s.reel===s.mood?'Take A':'Take B'):s.chords[bar]);
+   put('musicNumber','Movement '+(s.index+1)+(s.session?'':' · '+s.key));
+   put('saveTitle',s.session?'Stereo mix':'Export movement '+(s.index+1));
+   put('saveHint',(s.ambient?'': '32 bars · ')+clockLabel(Math.round(s.map.duration))+' · '+sessionTempo(s.mood));
    if(lastShared!==s)$('pieceLink').hidden=true
  }
  if(!$('composer').hidden){
    showNotes(p,s,i);
    $('scoreHead').style.left=(100*(beat%16)/16).toFixed(2)+'%';
-   put('musicTime','Bar '+(bar+1)+' · '+clockLabel(time)+' / '+clockLabel(Math.round(s.map.duration)));
+   put('musicTime',(s.ambient?'Passage '+(i+1):'Bar '+(bar+1))+' · '+clockLabel(time)+' / '+clockLabel(Math.round(s.map.duration)));
    $('rollProgress').style.setProperty('--played',(100*beat/128).toFixed(2)+'%')
  }
 }
 function saveMusic(){
  const s=performance14?.parts[0].score;
  if(!s||!performing()||exportJob)return;
- const format=$('exportKind').value,stems=format==='stems';
- const base='Afterbloom-'+s.mood+'-'+s.seed+'-'+(s.index+1)+'-'+s.bpm+'bpm'+(s.version>=15?'-v'+s.version:'');
+ const format=s.session?'wav':$('exportKind').value,stems=format==='stems';
+ const base='Afterbloom-'+s.mood+'-'+s.seed+'-'+(s.index+1)+(s.ambient?'-beatless':'-'+s.bpm+'bpm')+(s.version>=15?'-v'+s.version:'');
  const ext=stems?'zip':format==='midi'?'mid':'wav';
  const label=s.mood+' '+(s.index+1)+' · '+(ext==='mid'?'MIDI':ext.toUpperCase());
  const job=exportJob={worker:null};
@@ -6393,7 +6835,8 @@ function saveMusic(){
  releaseDownload();$('saveAgain').hidden=true;$('cancelExport').hidden=false;
  $('exportStatus').textContent=label+' · Preparing…';musicUI(true);
  try{
-   if(format==='midi')accept({bytes:(s.version>=15?midi15:bloomMidi)(s.bpm,s.events,s.bars)});
+   if(s.session)exportSession(job,s,accept,fail);
+   else if(format==='midi')accept({bytes:(s.version>=15?midi15:bloomMidi)(s.bpm,s.events,s.bars)});
    else job.worker=synthWorker({score:s,format,base},accept,fail)
  }catch(e){fail()}
  $('cancelExport').onclick=()=>finish('Export canceled')
@@ -6424,8 +6867,15 @@ function wireMusic(){
  $('copyPiece').onclick=async()=>{
    const s=performance14?.parts[0].score;if(!s)return;
    const url=takeURL(s);
-   try{await navigator.clipboard.writeText(url);notify('Replay link copied for movement '+(s.index+1),2000)}
-   catch(e){lastShared=s;const field=$('pieceLink');field.hidden=false;field.value=url;field.focus();field.select()}
+   const local=url.startsWith('#');
+   try{
+     await navigator.clipboard.writeText(url);
+     notify(local?'ID copied. To replay, add it after the file address in your browser.':'Replay link copied for movement '+(s.index+1),local?4500:2000)
+   }
+   catch(e){
+     lastShared=s;const field=$('pieceLink');field.hidden=false;field.value=url;field.focus();field.select();
+     if(local)notify('Copy this ID and add it after the file address to replay.',4500)
+   }
  };
  $('exportNow').onclick=saveMusic;
  status()
@@ -7619,7 +8069,7 @@ function loop(ms){
  if(!still||playing||dirty)analyse(dt);
  if(!still){
    if(activeCam)advanceHands(dt,performance.now());
-   t+=dt*Number($('speed').value)*(.75+.46*heat)*(1+.96*motion.drift)
+   t+=dt*Number($('speed').value)*(.75+.46*heat)*(1+.96*motion.drift)*worldPace()
  }
  const now=performance.now();
  if(!$('diagnostics').hidden){

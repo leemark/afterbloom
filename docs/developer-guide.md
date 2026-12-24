@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [User guide](user-guide.md) · [Music engine guide](music-engine.md)
 
-Afterbloom is a static browser app. [`index.html`](../index.html) is both the source and the deployable artifact. It includes the UI, Canvas 2D renderer, Web Audio engine, worker code, hand tracker and test image. There is no package install, build step, API key or application server.
+Afterbloom is a static browser app. [`index.html`](../index.html) contains the UI, Canvas 2D renderer, Web Audio engine, worker code, hand tracker and test image. Serve it alongside the eight MP3s in [`audio/`](../audio/). The web version needs no build step or application server.
 
 ## Run a local copy
 
@@ -16,11 +16,13 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Open [localhost](http://127.0.0.1:8000/) in a recent Chrome browser and click **Play music**. Press **D** to inspect the detector. For a repeatable input, load [the Signal Prelude](http://127.0.0.1:8000/#music=17-Signal-140014-1) and click **Play music**. It opens in E♭ Dorian at 80 BPM, lasts 96 seconds and reaches the drop at 1:00. The [Phase 14 reference](http://127.0.0.1:8000/#music=Signal-140014-1) uses the same seed and starts in G minor. The music is reproducible. Frame timing, gestures and visual settings can change the picture.
 
-Use loopback or HTTPS for microphone, camera and AudioWorklet testing. A plain HTTP address on another device can lose these capabilities. Opening the file directly also exercises a different module loading path. Stop the local server with Ctrl+C.
+Use loopback or HTTPS for microphone, camera and AudioWorklet testing. A plain HTTP address on another device can lose these capabilities. Stop the local server with Ctrl+C.
+
+For offline playback, run `python3 tools/pack-offline.py` from the repository root. It embeds all eight recordings in `Afterbloom.html`. Double-click that file to test offline playback, including **Copy ID**. Serve the web version over HTTP or HTTPS so the browser can fetch the MP3s.
 
 ## Find the code
 
-Open the file locally in an editor that handles long lines. Search for the symbols below. The executable code is one classic `<script>` between the UI and five large `application/octet-stream` blocks. Avoid formatting the whole document. Even a small rewrite of the encoded assets can make a diff hard to review.
+Open `index.html` in an editor that handles long lines. Search for the symbols below. The executable code is one classic `<script>` before five large `application/octet-stream` blocks. Avoid formatting the whole document. Even a small rewrite of the encoded assets can make a diff hard to review.
 
 | Area | Start here | What it owns |
 | --- | --- | --- |
@@ -28,6 +30,7 @@ Open the file locally in an editor that handles long lines. Search for the symbo
 | Startup and input | `configureHands`, `configureMusic`, `wireMusic`, `document.onkeydown` | Gesture bindings, visual settings, composer controls and shortcuts respectively |
 | Audio sources | `init`, `start`, `stop`, `useMic`, `loadFile`, `switchMusic` | Source selection, permissions, playback and teardown |
 | Score and replay | `readTake`, `scoreFor`, `scoreFromPlan`, `compose15`, `followingScore`, `musicHash` | Link format, melodic development and edits across movements |
+| Recorded moods | `sessions`, `passages`, `sessionPart`, `openReel`, `sessionEditor`, `queueSession`, `exportSession` | Source takes, edit decisions, crossfades, playback and WAV export |
 | Live controls | `wireShape`, `changeSettings`, `commitChanges`, `shapeUI` | Slider input, phrase capture, bar changes and feedback |
 | Sound and exports | `makeAir17`, `makeSynth15`, `render15`, `prepareMusic`, `saveMusic`, `midi15` | Instruments, scheduled buffers, WAV, stems and MIDI |
 | Phase 14 compatibility | `makeMovement`, `makeBloomSynth`, `renderBloom`, `bloomMidi` | Original score and sound for unversioned links |
@@ -84,7 +87,11 @@ For a fresh piece, `freshTake()` chooses a seed. For a link, `readTake()` restor
 
 All versions use the same transport, named `performance14`. When the listener edits a piece, `commitChanges()` asks for a replacement starting at a future bar. The existing audio stays scheduled until the first replacement buffer arrives. If the worker misses the cut, the scheduler tries again with more lead time. Keep the worker cancellation checks to prevent an old edit from overriding a new one.
 
-`prepareMusic()` renders stereo chunks in a worker and `advanceMusic()` retires played buffers and queues the next movement. Playback can recover with small main-thread blocks if a worker fails. Standalone MIDI export runs directly. Stereo WAV and the stems ZIP require a working render worker. See the [music engine guide](music-engine.md) for score construction, synthesis, replay and export details.
+For synthesized music, `prepareMusic()` renders stereo chunks in a worker and `advanceMusic()` retires played buffers and queues the next movement. Playback can recover with small main-thread blocks if a worker fails. Standalone MIDI export runs directly. Stereo WAV and the stems ZIP require a working render worker. See the [music engine guide](music-engine.md) for score construction, synthesis, replay and export details.
+
+Version 18 identifies a recorded mix. `openReel()` fetches the selected take on demand, then decodes it locally with a 44.1 kHz `OfflineAudioContext`. For example, Grove uses `audio/Grove.mp3` and `audio/Grove2.mp3` for takes A and B. Each MP3 is about 1.3–2.1 MiB. It keeps up to two takes in memory. `sessionEditor()` reads the source and emits one stereo buffer per edit interval. `queueSession()` feeds the existing transport with a rolling window of about 12 seconds. `exportSession()` uses the same editor to render a stereo WAV on the main thread in short steps. It needs no worker.
+
+With **Follow musical structure** enabled, `worldLooks` sets the tint and pace for each recorded mood. `lightWorld()` places the accents at projected anchors in each scene. The analyzer drives their intensity. Check the Stardust and phrase visibility controls when debugging a missing effect.
 
 For files, `loadFile()` creates an object URL for playback. `scanTrack()` separately decodes a copy at 11,025 Hz, mixes it to mono and transfers the samples to a worker running `mapTrack()`. The worker returns an energy curve and estimated sections. `prepareCues()` gives recurring themes related world and color choices.
 
@@ -125,10 +132,13 @@ python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split
 git diff --check
 ```
 
-Run `node tests/music.cjs` from a trusted checkout to check all three link formats, the returning melody, edited replay, world routing and audio rendering. This test executes the score code from the HTML file. Use these browser checks for audio scheduling and the interface.
+Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and world coverage across 320 seeds. Run `node tests/music.cjs` from a trusted checkout to check the three synthesized music link formats, the returning melody, edited replay, world routing and audio rendering. This test executes the score code from the HTML file. Use these browser checks for audio scheduling and the interface.
 
 | Exercise | Expected result |
 | --- | --- |
+| Open the browser’s Network panel and start Grove on a fresh load | Only the current take downloads at first. Check that the next take loads before the movement changes. |
+| Select each recorded mood, pause, resume and let a movement finish | Audio continues in the next movement. Check for a waveform, **Take A** or **Take B** and stereo WAV export. Hush shows **Beatless**. |
+| Keep a clip and start a new mix | The clip opens the new mix. Replay the ID locally or the link on HTTPS. Check that choosing Signal restores MIDI and stem export. |
 | Start the reference Signal link, pause, resume and replay | Resume keeps position. Replay restores the opening. Let it cross 1:36 and confirm movement 2 begins. |
 | Open **Shape music**, change Energy while paused, then resume | The change lands on a bar. Replay restores the original setting until that bar. |
 | Choose **Keep this phrase**, then **New piece** | A different arrangement opens with the saved melody. Test **Release phrase** and a copied link in another tab. |
@@ -144,4 +154,4 @@ Run `node tests/music.cjs` from a trusted checkout to check all three link forma
 
 ## Publish
 
-GitHub Pages serves the repository root on `main` at [leemark.github.io/afterbloom](https://leemark.github.io/afterbloom/). A push or merge to that branch triggers publication. Review the diff, especially the encoded payloads, before merging. Check the Pages deployment for the expected commit in [Actions](https://github.com/leemark/afterbloom/actions), then repeat the affected checks on the public HTTPS page. A [public replay link](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) makes it easy to compare the same passage locally and after deployment.
+GitHub Pages serves the repository root on `main` at [leemark.github.io/afterbloom](https://leemark.github.io/afterbloom/). A push or merge to that branch triggers publication. Review the diff before merging. Verify that all eight MP3s are present with the exact filenames used by the app. Keep the generated offline file out of the deployment. Check the Pages deployment for the expected commit in [Actions](https://github.com/leemark/afterbloom/actions), then repeat the affected checks on the public HTTPS page. A [public replay link](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) makes it easy to compare the same passage locally and after deployment.

@@ -2,7 +2,7 @@
 
 **[Play Afterbloom](https://leemark.github.io/afterbloom/)** · [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Music engine](docs/music-engine.md) · [Roadmap](ROADMAP.md)
 
-Afterbloom is a browser instrument and audio visualizer. It composes and synthesizes music, listens to a microphone, or plays a file from your device. Six animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
+Afterbloom is a browser instrument and audio visualizer. It composes music, remixes recordings, listens to a microphone, or plays a file from your device. Six animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
 
 ## Hear the difference
 
@@ -11,6 +11,12 @@ Try headphones and leave **Journey** on. These pieces each take a different rout
 - [Tide](https://leemark.github.io/afterbloom/#music=17-Tide-27-1) opens underwater. Listen for the slow swells behind the plucked notes.
 - [Ember](https://leemark.github.io/afterbloom/#music=17-Ember-5-1) opens in Mycelium. Follow the metallic replies to the melody and the fans of light at the ends of the branches.
 - [Signal](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) has soft pitch drift and reversed fragments of electric piano. Watch the transition from Cosmos to Aurora as the drums land.
+
+## Explore the four recorded moods
+
+Press **S** and choose a mood from the second row. Try [Grove](https://leemark.github.io/afterbloom/#music=18-Grove-7-1) for kalimba and hand drums, [Hush](https://leemark.github.io/afterbloom/#music=18-Hush-7-1) for beatless swells, [Velvet](https://leemark.github.io/afterbloom/#music=18-Velvet-6-1) for a late-night electric piano groove or [Lumen](https://leemark.github.io/afterbloom/#music=18-Lumen-7-1) for bright arpeggios. Each mood colors all six worlds when **Follow musical structure** is on.
+
+Each has two original stereo recordings from Sound. Afterbloom chooses passages from one take per movement and remixes them locally. **Keep this clip** carries a favorite passage into **New mix**. Use **Export WAV** to save the stereo movement. Signal, Tide and Ember still offer editable notes, stems and MIDI.
 
 ## Hear a theme come back
 
@@ -32,12 +38,14 @@ To play with the arrangement, press **S** and expand **Shape music**. Try loweri
 
 ## Choose a guide
 
-- **[Playing Afterbloom](docs/user-guide.md)** covers the three moods, audio inputs, visual modes, gestures, shortcuts, troubleshooting and how to take a piece into Ableton Live.
+- **[Playing Afterbloom](docs/user-guide.md)** covers the seven moods, audio inputs, visual modes, gestures, shortcuts, troubleshooting and how to take a piece into Ableton Live.
 - **[Developing Afterbloom](docs/developer-guide.md)** covers local setup, where to find the code, audio analysis, rendering, hand tracking, testing and GitHub Pages.
 - **[Inside the music engine](docs/music-engine.md)** traces the Signal example from its seed to the notes, visuals, stereo mix, four stems and MIDI. It includes a runnable score inspection.
 
 ## Run it yourself
 
-The app lives in [index.html](index.html). Download the raw file for offline playback, or serve a checkout with `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). There is no build step.
+From the repository root, run `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local app](http://127.0.0.1:8000/). [index.html](index.html) loads each recording from [audio/](audio/) as needed.
 
-Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A new replay link includes the mood, seed, movement, slider changes and any kept melody. No audio, local filenames or camera frames are shared.
+For a single offline file, run `python3 tools/pack-offline.py` and double-click `Afterbloom.html`. It includes all eight recordings.
+
+Audio, files and camera frames are processed on your device. Playing generated music needs no device permissions. A new replay link includes the mood, seed, movement, slider changes and any kept melody or clip. No audio, local filenames or camera frames are shared.

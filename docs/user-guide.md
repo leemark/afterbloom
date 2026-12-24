@@ -15,7 +15,7 @@ Afterbloom turns sound into moving light. It can compose music in your browser, 
 
 For a repeatable listening session with the new instruments, open [Signal, movement 1](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) and choose **Play music**. Listen for the opening melody, then leave the music running through movement 4 to hear it come home.
 
-For offline use, download [index.html](../index.html) using GitHub's **Download raw file** button and open the saved file directly in your browser. The instruments, visuals and hand tracker are included. Use the hosted site if the browser restricts device access on local files.
+The website loads each recording as needed. For offline use, double-click `Afterbloom.html`, which includes all eight recordings. To make this file from a [local copy of the repository](developer-guide.md#run-a-local-copy), run `python3 tools/pack-offline.py` in the project folder. Use the hosted site if your browser restricts microphone or camera access on local files.
 
 ## Make a piece and keep a favorite
 
@@ -26,6 +26,22 @@ Open the music panel with **S** or the button beside playback. It can appear as 
 | Signal | 80 BPM | 1:36 | Warm keys, drifting chords and a broken beat |
 | Tide | 66 BPM | About 1:56 | Spacious pads, glassy bells and a slow pulse |
 | Ember | 98 BPM | About 1:18 | Dark synths, syncopated bass and crisp hi-hats |
+| Grove | 96 BPM | 1:20 | Kalimba, woody mallets and interlocking drums |
+| Hush | Beatless | 1:36 | Glassy swells and bowed strings |
+| Velvet | 72 BPM | About 1:47 | Brushed rhythms, soft electric piano and bass |
+| Lumen | 112 BPM | About 1:09 | Bright arpeggios and a rising dance pulse |
+
+### Remix Grove, Hush, Velvet or Lumen
+
+The second row uses two original stereo recordings per mood. Each movement draws eight passages from one recording. The waveform shows the current passage and **Take A** or **Take B** identifies the source. You may hear familiar passages in another order. Hush shows elapsed time and passages so you can follow the swells without counting beats.
+
+1. Choose a mood. Press **Play music** if playback is stopped. With **Follow musical structure** on, look for Grove’s fireflies, Hush’s pearl crescents, Velvet’s warm rain or Lumen’s golden rays.
+2. Open **Shape mix**. Energy changes the level and favors quieter or stronger passages. Complexity changes detail and how closely the mix follows the recording. Warmth changes the tone and Space changes stereo width. Raise Unpredictability to vary the order or Memory to hear the opening again.
+3. Choose **Keep this clip** while a passage you like is playing. **New mix** opens with it. Choose **Release clip** to let the next mix start freely. Switching to a different mood clears the clip.
+4. Use **Replay** to start the movement again. On the website, **Copy link** saves the mix and its edits. When using the offline file, choose **Copy ID**. Paste the ID starting with `#music=` after the file address in the browser, replacing any previous ID. Press Enter and then **Play music**.
+5. **Export WAV** saves the full stereo mix. The source recordings have no separate instrument tracks or MIDI.
+
+### Compose with Signal, Tide or Ember
 
 Listen on headphones for the sounds between notes. In [Tide](https://leemark.github.io/afterbloom/#music=17-Tide-27-1), slow waves overlap and small, pitched drops answer the melody. Some passages carry a low roll of thunder. [Ember](https://leemark.github.io/afterbloom/#music=17-Ember-5-1) adds soft crackles and little metallic echoes. [Signal](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) has the pitch drift of worn tape and brief, reversed piano tones. Afterbloom synthesizes all of this on your device. Try raising **Space** and lowering **Warmth** to hear more of the reflections.
 
@@ -65,7 +81,7 @@ Live changes fall on an upcoming bar. Watch for **Changes at bar …** below the
 Choose **Keep this phrase** while a four-bar passage you like is on the display. Afterbloom keeps the melody's notes and rhythm. The chords, drum part, sound of the instrument and effects can all change around them. No audio sample is recorded.
 
 - Choose **New piece** to hear the idea open a different arrangement.
-- Switch moods to hear the phrase at a new tempo.
+- Switch between Signal, Tide and Ember to hear the phrase at a new tempo. Moving to a recorded mood clears it.
 - Choose **Release phrase** to let the music develop freely again. This is separate from **Reset sliders**.
 
 **Try a quiet opening that grows into a groove**
@@ -78,7 +94,9 @@ Choose **Keep this phrase** while a four-bar passage you like is on the display.
 
 ### Export to a music editor
 
-Press **S**, check the movement number above the format menu, pick a format and choose **Export**. The export covers the full movement, including the edits in place when you choose Export. You can save all 32 bars even if you have heard only the first few. Exports are available for generated music.
+For Grove, Hush, Velvet and Lumen, press **S** and choose **Export WAV**.
+
+For Signal, Tide and Ember, press **S**, check the movement number above the format menu, pick a format and choose **Export**. The export covers the full movement, including the edits in place when you choose Export. You can save all 32 bars even if you have heard only the first few. Exports are available for generated music.
 
 | Format | Contents |
 | --- | --- |
@@ -168,6 +186,7 @@ Use **Gesture mappings** to reassign controls or disable effects. Increase **Smo
 
 | Symptom | Try this |
 | --- | --- |
+| A recorded mood won’t load | Check your connection on the website. For offline listening, open the packed `Afterbloom.html` file. The web version of `index.html` needs a server to load the recordings. |
 | I see the music panel but no sliders | Older replay links use the original instruments. Start a new piece and open **Shape music**. |
 | Music plays but the image is still | Open the sliders and choose **Resume visual**. Afterbloom starts frozen when the device requests reduced motion. Check **Response** too. |
 | Mic or camera will not start | Open the [HTTPS site](https://leemark.github.io/afterbloom/) directly. Check browser and system permissions, choose the right default device and close other apps using it. |

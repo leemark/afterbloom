@@ -12,11 +12,22 @@ The composer, instruments, scheduler and encoders all live in [index.html](../in
 
 | Link | Composer | Renderer and instruments | MIDI |
 | --- | --- | --- | --- |
+| `#music=18-Grove-7-1` | `sessionPart` | `sessionEditor` on a stereo recording | Unavailable |
 | [Sound and light · 17](https://leemark.github.io/afterbloom/#music=17-Signal-140014-1) | `compose15`, `scoreFromPlan`, `route17` | `render15`, `makeSynth15`, `makeAir17` | `midi15` |
 | [Phase 15](https://leemark.github.io/afterbloom/#music=15-Signal-140014-1) | `compose15` via `scoreFromPlan` | `render15`, `makeSynth15` | `midi15` |
 | [Phase 14](https://leemark.github.io/afterbloom/#music=Signal-140014-1) | `makeMovement` | `renderBloom`, `makeBloomSynth` | `bloomMidi` |
 
 The unversioned example opens in G minor with E♭maj9. Its first chorus at 0:24 returns at 1:12. Keep this path intact when changing the new generator. Seemingly small edits to random draws or synth envelopes can change what an existing link plays. A WAV preserves the rendered audio.
+
+## Replay a recorded mix
+
+Grove, Hush, Velvet and Lumen each have two original recordings generated with Sound. For each movement, `sessionPart()` selects one take and arranges eight passages. A seed, movement number, slider values and kept clip determine the decisions. The movement stays within one take to preserve tuning and room sound. The next movement normally switches takes. A kept clip selects its original take.
+
+The `passages` table stores time offsets, titles, levels and waveform peaks for each take. Keep the recordings and these tables together to preserve replay. The `x` suffix on a preset stores the take and clip indices. Version 18 links reject other moods and out-of-range clip indices. Local replay IDs omit the file path.
+
+Each passage spans four bars in Grove, Velvet and Lumen. Hush uses 12-second passages and three-second edit intervals internally. Its waveform, clock and diagnostics show no tempo. Adjacent passages from the original performance play continuously. Other joins use a short crossfade where a recorded tail is available, extended to 2.4 seconds for Hush. The editor smooths level, tone and stereo width when a slider changes. Playback and stereo WAV export use the same source and edit plan.
+
+The sections below describe the note-based path for Signal, Tide and Ember.
 
 ## Compose a piece
 
