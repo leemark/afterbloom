@@ -25,7 +25,18 @@ Grove, Hush, Velvet and Lumen each have two original recordings generated with S
 
 The `passages` table stores time offsets, titles, levels and waveform peaks for each take. Keep the recordings and these tables together to preserve replay. The `x` suffix on a preset stores the take and clip indices. Version 18 links reject other moods and out-of-range clip indices. Local replay IDs omit the file path.
 
-Each passage spans four bars in Grove, Velvet and Lumen. Hush uses 12-second passages and three-second edit intervals internally. Its waveform, clock and diagnostics show no tempo. Adjacent passages from the original performance play continuously. Other joins use a short crossfade where a recorded tail is available, extended to 2.4 seconds for Hush. The editor smooths level, tone and stereo width when a slider changes. Playback and stereo WAV export use the same source and edit plan.
+Each passage spans four bars in Grove, Velvet and Lumen. Hush uses 12-second passages and three-second edit intervals internally. Its waveform, clock and diagnostics show no tempo. Adjacent passages from the original performance play continuously. At a cut, `sessionEditor` blends the outgoing recording over the incoming one on the existing timeline. A level difference above 3 dB gradually extends the fade. The equal-power curve compensates for correlated audio to limit a swell when similar sounds overlap. The editor also smooths changes to level, tone and stereo width.
+
+| Mood | Passage fade | Movement fade | Maximum for either |
+| --- | ---: | ---: | ---: |
+| Grove | 0.50 s | 1.15 s | 1.92 s |
+| Hush | 3.80 s | 5.20 s | 5.70 s |
+| Velvet | 0.84 s | 1.60 s | 2.40 s |
+| Lumen | 0.42 s | 0.92 s | 2.04 s |
+
+If a take has too little audio past the cut, the editor blends into an earlier bar of the same take before reaching the end. Hush uses a six-second offset. The next movement retains the previous score and decoded source so that rebuilding a buffer during an edit reproduces the overlap. A cold start fades in. WAV export uses the same edit plan with the movement’s own ending as the lead into its first frame. This keeps the file length fixed and lets it loop without a fade to silence.
+
+During playback, **Replay**, **New mix** and switches between these four moods wait for the incoming take to load while the old mix continues. Web Audio gain ramps crossfade the two mixes for up to 0.78 seconds, or 1.45 seconds when entering Hush.
 
 The sections below describe the note-based path for Signal, Tide and Ember.
 

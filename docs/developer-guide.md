@@ -132,7 +132,11 @@ python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split
 git diff --check
 ```
 
-Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and world coverage across 320 seeds. Run `node tests/music.cjs` from a trusted checkout to check the three synthesized music link formats, the returning melody, edited replay, world routing and audio rendering. This test executes the score code from the HTML file. Use these browser checks for audio scheduling and the interface.
+Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and world coverage across 320 seeds.
+
+With FFmpeg on your path, run `node tests/transitions.cjs` to check the stereo signal at passage changes, movement changes in both directions and WAV loop boundaries. The test also checks edits during a fade and cuts at the end of a recording.
+
+Run `node tests/music.cjs` from a trusted checkout to check the three synthesized music link formats, the returning melody, edited replay, world routing and audio rendering. This test executes the score code from the HTML file. Use these browser checks for audio scheduling and the interface.
 
 | Exercise | Expected result |
 | --- | --- |

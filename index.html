@@ -6132,47 +6132,88 @@ async function openReel(tag){
  catch(e){if(audioReels.get(tag)===request)audioReels.delete(tag);throw e}
 }
 
-// Non-destructive stereo edits on Sound recordings. Work one bar at a time
-// and accept the same scheduled replacement and cancellation as other moods.
-function sessionEditor(score,source,fromBar,emit){
- const [left,right]=source,sr=44100,list=score.map.sections;
- const frame=b=>Math.round(b*240*sr/score.bpm);
- const end=frame(32),span=960/score.bpm;
- const seamless=i=>i>0&&Math.abs(list[i].offset-list[i-1].offset-span)<.001;
- const fadeLength=score.ambient?2.4:score.mood==='Grove'?.043:.071;
+// Keep the passage grid intact. All overlaps use existing stereo audio.
+// The first timing is for a cut, the second for a new movement, then the maximum.
+const sessionFades={
+ Grove:[.50,1.15,1.92], Velvet:[.84,1.60,2.40], Lumen:[.42,.92,2.04], Hush:[3.8,5.2,5.7]
+};
+function sessionEditor(score,source,fromBar,emit,lead=null){
+ const sr=44100,frame=b=>Math.round(b*240*sr/score.bpm),end=frame(32);
+ const [cut,turn,longest]=sessionFades[score.mood].map(t=>Math.round(sr*t));
  const limit=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
  const ease=x=>x*x*(3-2*x);
- const preset=b=>settingAt(score.plan,b).controls;
- function profile(b){
-   b=limit(b,0,31);
-   const cue=list[b>>2],c=preset(b);
+ const ramp=Math.round(sr*(score.ambient ? 1.20 : .36));
+ const entrance=Math.round(sr*(score.ambient ? .72 : .03));
+ function profile(s,b){
+   const cue=s.map.sections[b>>2],c=settingAt(s.plan,b).controls;
    return {width:cue.width*(.5+c.space),energy:.86+.28*c.energy,
      warmth:limit(c.warmth+cue.tone,0,1),detail:.34*(c.complexity-.5)}
  }
+ // Round once for a contiguous run, including fractional beat lengths.
+ function region(s,channels,i){
+   const cues=s.map.sections,at=j=>Math.round(cues[j].offset*sr);
+   let first=i;
+   while(first&&Math.abs(at(first)-at(first-1)-frame(4))<=1)first--;
+   const start=frame(i*4),offset=at(first)+start-frame(first*4);
+   const length=frame(i*4+4)-start,stop=offset+length;
+   // A recording can end right on the cut. Cross into an earlier bar
+   // of the same take before it runs out, so the next fade has a real tail.
+   // This depends only on the outgoing audio, even during a late live edit.
+   const short=stop+longest+Math.round(.025*sr)>channels[0].length;
+   const shift=short?frame(score.ambient?2:1):0;
+   const splice=short?Math.round(sr*(score.ambient?1.6:.30)):0;
+   return {channels,offset,stop,start,length,shift,splice}
+ }
+ const clips=score.map.sections.map((_,i)=>region(score,source,i));
+ const previous=lead?region(lead.score,lead.source,7):null;
+ // Equal-power fades with compensation for shared bass or nearly identical
+ // material. Estimate only positive correlation, never boost a cancellation.
+ function overlap(prev,clip,duration){
+   if(!prev)return null;
+   const old=prev.channels,now=clip.channels,tail=prev.stop-prev.shift;
+   if(old===now&&tail===clip.offset)return null;
+   let aa=0,bb=0,ab=0;
+   for(let n=0;n<duration;n+=13){
+     const w=1-Math.abs(2*n/duration-1);
+     for(let c=0;c<2;c++){
+       const x=old[c][tail+n],y=now[c][clip.offset+n];
+       aa+=w*x*x;bb+=w*y*y;ab+=w*x*y
+     }
+   }
+   // A breakdown following a loud passage needs a slower handoff.
+   // Keep the dynamic contrast, changing only the length of the fade.
+   const gap=Math.abs(10*Math.log10((aa+1e-10)/(bb+1e-10)));
+   const extra=ease(limit((gap-3)/12,0,1));
+   duration+=Math.round(extra*(longest-duration));
+   return {old,tail,duration,shared:limit(2*ab/(aa+bb+1e-12),0,1)}
+ }
+ const joins=clips.map((clip,i)=>overlap(i?clips[i-1]:previous,clip,i?cut:turn));
  let bar=fromBar;
  return function editBar(){
-   const start=frame(bar),stop=frame(bar+1),count=stop-start,i=bar>>2,clip=list[i];
+   const start=frame(bar),stop=frame(bar+1),count=stop-start,i=bar>>2;
    const l=new Float32Array(count),r=new Float32Array(count);
-   const a=profile(bar-1),b=profile(bar);
-   const startAt=frame(4*i),endAt=frame(4*i+4),offset=Math.round(clip.offset*sr);
-   const xfade=Math.round(fadeLength*sr),inPoint=offset+start-startAt;
-   const prior=i?Math.round((list[i-1].offset+span)*sr):0;
-   // An outgoing tail is only used if it is actually present in this take.
-   const cross=i&&!seamless(i)&&prior+xfade<left.length;
-   const prevFade=i&&!seamless(i)&&!cross;
-   const outgoing=i<7&&!seamless(i+1)&&Math.round((clip.offset+span)*sr)+xfade>=left.length;
-   const ramp=Math.round(sr*(score.ambient?.85:.21)),edge=Math.round(sr*.016);
-   const fadeIn=score.ambient?sr*.72:edge,fadeOut=score.ambient?sr*1.35:sr*.075;
-   // Start the broad tone filters just before a bar so a live edit and
-   // the same edit replayed from a link have identical filter history.
+   const clip=clips[i],join=joins[i],[left,right]=source;
+   const a=bar?profile(score,bar-1):lead?profile(lead.score,31):profile(score,0);
+   const b=profile(score,bar);
+   // Warm up the filters with the same overlap as the preceding buffer.
+   // For an export, the first buffer follows the last one in the WAV.
    let loL=0,loR=0,hiL=0,hiR=0;
    for(let j=-700;j<count;j++){
-     const pos=inPoint+j,k=start+j,local=k-startAt,rest=endAt-k;
+     const k=start+j,local=k-clip.start,pos=clip.offset+local,rest=clip.length-local;
      let x=left[pos]||0,y=right[pos]||0;
-     if(cross&&local<xfade){
-       const u=ease(limit(local/xfade,0,1));
-       const g=Math.sqrt(u),h=Math.sqrt(1-u);
-       x=x*g+left[prior+local]*h;y=y*g+right[prior+local]*h
+     if(join&&local<join.duration){
+       const t=ease(ease(Math.max(0,local/join.duration)));
+       const g=Math.sqrt(t),h=Math.sqrt(1-t);
+       const scale=1/Math.sqrt(1+2*g*h*join.shared);
+       const q=join.tail+local;
+       x=(x*g+join.old[0][q]*h)*scale;
+       y=(y*g+join.old[1][q]*h)*scale
+     }else if(rest<clip.splice){
+       // Finish before the MP3 padding, including Lumen's short last beat.
+       const t=ease(limit((clip.splice-rest)/(clip.splice-.06*sr),0,1));
+       const g=Math.sqrt(t),h=Math.sqrt(1-t);
+       x=x*h+left[pos-clip.shift]*g;
+       y=y*h+right[pos-clip.shift]*g
      }
      loL+=.022*(x-loL);loR+=.022*(y-loR);
      hiL+=.36*(x-hiL);hiR+=.36*(y-hiR);
@@ -6183,12 +6224,7 @@ function sessionEditor(score,source,fromBar,emit){
      const air=.45-1.07*warmth+detail,weight=.64*(energy-1)+.30*(warmth-.5);
      x+=air*(x-hiL)+loL*weight;y+=air*(y-hiR)+loR*weight;
      const spread=(x-y)*.5*(width-1);
-     let gain=energy;
-     if(k<fadeIn)gain*=ease(k/fadeIn);
-     if(end-k<fadeOut)gain*=ease((end-k-1)/fadeOut);
-     if(prevFade&&local<edge)gain*=ease(local/edge);
-     if(outgoing&&rest<edge)gain*=ease((rest-1)/edge);
-     if(left.length-pos<edge)gain*=ease(limit((left.length-pos-1)/edge,0,1));
+     const gain=!lead&&k<entrance?energy*ease(k/entrance):energy;
      const norm=gain/Math.max(1,Math.max(Math.abs(x+spread),Math.abs(y-spread))*gain/.96);
      l[j]=(x+spread)*norm;r[j]=(y-spread)*norm
    }
@@ -6206,7 +6242,8 @@ function queueSession(part,p,fromBar,accept){
  };
  openReel(part.score.reel).then(source=>{
    if(!valid())return;
-   const next=sessionEditor(part.score,source,fromBar,(l,r,pos,end)=>accept({l,r,pos,end}));
+   part.source=source;
+   const next=sessionEditor(part.score,source,fromBar,(l,r,pos,end)=>accept({l,r,pos,end}),part.lead);
    function run(){
      if(!valid())return;
      try{
@@ -6227,7 +6264,7 @@ async function exportSession(job,score,accept,fail){
    const l=new Float32Array(total),r=new Float32Array(total);
    const next=sessionEditor(score,source,0,(x,y,pos)=>{
      l.set(x,pos-x.length);r.set(y,pos-y.length);accept({progress:pos/total})
-   });
+   },{score,source});
    function run(){
      if(exportJob!==job)return;
      try{
@@ -6456,15 +6493,68 @@ function musicClock(){
  return p?Math.max(0,playPosition(p)-p.parts[0].base):0
 }
 function scoreClock(){return performing()?musicClock():song.currentTime||0}
-function stopMusic(keep){
+// While switching between recorded mixes, keep the old scheduled buffers
+// connected until the new take is ready. Pause and source changes also
+// retire any overlap left from a previous switch.
+let fadingMix=null;
+function holdLevel(gain){
+ const now=ac.currentTime,level=gain.value;
+ gain.cancelScheduledValues(now);
+ gain.setValueAtTime(level,now);
+ return level
+}
+function retireMix(seconds=.04){
+ const old=fadingMix;
+ if(!old)return;
+ fadingMix=null;
+ const now=ac.currentTime,gain=old.gain.gain;
+ holdLevel(gain);
+ gain.setTargetAtTime(0,now,seconds/5);
+ for(const node of old.nodes)node.stop(now+seconds);
+ setTimeout(()=>old.gain.disconnect(),1000*seconds+80)
+}
+function blendMix(p,when){
+ const old=fadingMix;
+ if(!old||!old.pending)return;
+ const duration=Math.min(old.end-when,p.parts[0].score.ambient?1.45:.78);
+ if(duration<.08){retireMix();return}
+ old.pending=false;
+ // Piecewise linear segments allow a pause or rapid switch to interrupt
+ // the equal-power envelopes without leaving scheduled audio behind.
+ const out=old.gain.gain,into=p.gain.gain;
+ const level=holdLevel(out);
+ out.setValueAtTime(level,when);
+ into.cancelScheduledValues(ac.currentTime);
+ into.setValueAtTime(0,when);
+ for(let i=1;i<=32;i++){
+   const u=i/32,angle=Math.PI*.5*u*u*(3-2*u),at=when+duration*u;
+   out.linearRampToValueAtTime(level*Math.cos(angle),at);
+   into.linearRampToValueAtTime(Math.sin(angle),at)
+ }
+ for(const node of old.nodes)node.stop(when+duration);
+ setTimeout(()=>{
+   if(fadingMix===old){fadingMix=null;old.gain.disconnect()}
+ },Math.ceil(1000*(when+duration-ac.currentTime))+100)
+}
+function stopMusic(keep,blend=false){
+ retireMix();
  const p=performance14;
  if(!p)return;
  clearInterval(scoreTimer);
  if(!keep){dropEdit(p);clearTimeout(editTimer);editTimer=0}
+ if(blend&&p.gain&&p.origin!=null&&p.origin+p.until>ac.currentTime+.25){
+   const nodes=p.parts.flatMap(part=>part.chunks.map(c=>c.node).filter(Boolean));
+   fadingMix={gain:p.gain,nodes,end:p.origin+p.until,pending:true};
+   p.gain=null;
+   for(const part of p.parts)cancelPart(part);
+   performance14=null;
+   return
+ }
  p.paused=playPosition(p);p.origin=null;
  const fade=ac.currentTime+.044;
  if(p.gain){
    const old=p.gain;
+   if(p.parts[0]?.score.session)holdLevel(old.gain);
    old.gain.setTargetAtTime(0,ac.currentTime,.008);
    setTimeout(()=>old.disconnect(),110);p.gain=null
  }
@@ -6484,6 +6574,7 @@ function armBuffer(p,chunk){
  p.until=chunk.end;
  const node=chunk.node=ac.createBufferSource();
  node.buffer=chunk.buffer;node.connect(p.gain);
+ if(fadingMix?.pending)blendMix(p,p.origin+pos);
  node.start(p.origin+pos,pos-chunk.start)
 }
 // Render an edit on a separate worker. Keep the old schedule intact until
@@ -6498,6 +6589,12 @@ function dropEdit(p){
 }
 function prepareMusic(p,score,base,fromBar=0,replacing=false){
  const part={score,base,chunks:[],worker:null,timer:null};
+ if(score.session&&p.parts.length){
+   const current=p.parts[0];
+   // Keep only the previous take, never a chain of past transports. A
+   // replacement during the opening overlap needs the original context.
+   part.lead=base>current.base?{score:current.score,source:current.source}:current.lead
+ }
  if(replacing)p.edit=part;else p.parts.push(part);
  const cut=base+Math.round(44100*240*fromBar/score.bpm)/44100;
  function accept({l,r,pos,end}){
@@ -6724,13 +6821,29 @@ function beginMusic(){
  for(const part of p.parts)for(const chunk of part.chunks)armBuffer(p,chunk);
  scoreTimer=setInterval(advanceMusic,460)
 }
-function switchMusic(mood,take=null,play=true){
+async function switchMusic(mood,take=null,play=true){
+ const blend=!!(play&&playing&&performing()&&sessions[mood]&&performance14.parts[0].score.session);
+ if(blend){
+   // Leave playback running during a network fetch. A newer request or
+   // a pause supersedes this one, including on a slow connection.
+   const seq=++pending;
+   if(!take){
+     take=freshTake(mood);
+     if(mood!==selection)take.plan[0].pin=null
+   }
+   try{await openReel(scoreFor(take).reel)}
+   catch(e){
+     if(seq===pending)notify('Could not load that mix. Check your connection and try again.');
+     return
+   }
+   if(seq!==pending)return
+ }
  const fromLink=readTake();
  if(fromLink&&(mood!==fromLink.mood||take?.seed!==fromLink.seed||take?.index!==fromLink.index)){
    try{window.history.replaceState(window.history.state,'',window.location.href.split('#')[0])}catch{}
  }
  if(mood!==selection&&(sessions[selection]||sessions[mood]))kept=null;
- stop();stopMusic(false);dropPlan();mode='music';selection=mood;savedTake=take;
+ stop(false,blend);if(performance14)stopMusic(false);dropPlan();mode='music';selection=mood;savedTake=take;
  if(take)loadPreset(take);
  if(link){URL.revokeObjectURL(link);link='';song.removeAttribute?.('src');song.load?.()}
  status();if(play)start()
@@ -6952,10 +7065,10 @@ function status(){
    $('play').textContent='▶  Play now';$('info').textContent=trackJob.text+' · '+filename
  }
 }
-function stop(keepMemory=false){
+function stop(keepMemory=false,blend=false){
  if(asking&&performance14)keepMemory=true;
  if(!keepMemory){clearBook();resetVoyage();clearDirection()}
- clearStory(keepMemory);pending++;disconnectDetector();disposeMic();clapTest(false);clearHits();song.pause();stopMusic(keepMemory);playing=false;
+ clearStory(keepMemory);pending++;disconnectDetector();disposeMic();clapTest(false);clearHits();song.pause();stopMusic(keepMemory,blend);playing=false;
  status()
 }
 async function start(){

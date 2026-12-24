@@ -35,11 +35,13 @@ Open the music panel with **S** or the button beside playback. It can appear as 
 
 The second row uses two original stereo recordings per mood. Each movement draws eight passages from one recording. The waveform shows the current passage and **Take A** or **Take B** identifies the source. You may hear familiar passages in another order. Hush shows elapsed time and passages so you can follow the swells without counting beats.
 
+Passages blend into one another, with longer fades when the volume changes more sharply. At the end of a movement, the next take fades in over the outgoing one. During playback, **Replay**, **New mix** and switches between these four moods also crossfade.
+
 1. Choose a mood. Press **Play music** if playback is stopped. With **Follow musical structure** on, look for Grove’s fireflies, Hush’s pearl crescents, Velvet’s warm rain or Lumen’s golden rays.
 2. Open **Shape mix**. Energy changes the level and favors quieter or stronger passages. Complexity changes detail and how closely the mix follows the recording. Warmth changes the tone and Space changes stereo width. Raise Unpredictability to vary the order or Memory to hear the opening again.
 3. Choose **Keep this clip** while a passage you like is playing. **New mix** opens with it. Choose **Release clip** to let the next mix start freely. Switching to a different mood clears the clip.
 4. Use **Replay** to start the movement again. On the website, **Copy link** saves the mix and its edits. When using the offline file, choose **Copy ID**. Paste the ID starting with `#music=` after the file address in the browser, replacing any previous ID. Press Enter and then **Play music**.
-5. **Export WAV** saves the full stereo mix. The source recordings have no separate instrument tracks or MIDI.
+5. **Export WAV** saves the full stereo mix at its original length. To repeat it in Ableton Live, set the loop to the entire file. The opening already blends in the end of that movement. The source recordings have no separate instrument tracks or MIDI.
 
 ### Compose with Signal, Tide or Ember
 
