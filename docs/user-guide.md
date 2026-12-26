@@ -145,19 +145,21 @@ In **Journey**, a new piece can open in a different world even in the same mood.
 
 | World | Detail to look for |
 | --- | --- |
-| Magnetism | The poles lean and the strands between them wind into a braid. |
-| Mycelium | Filaments curl into spirals and tiny fans open at their tips. |
-| Abyss | Fish pass behind moon jellies whose bells pulse with the bass. |
-| Cathedral | Notes light the pipes beside the rose window. Reflections ripple along the aisle. |
-| Aurora | Moonlight breaks into moving glints on the water beneath the curtains of light. |
-| Cosmos | Some galaxies face you. Others tilt nearly edge-on, revealing polar jets. |
-| [Iris](https://leemark.github.io/afterbloom/?world=Iris#music=18-Hush-7-1) | Bass opens the petals. Sustained notes curl their edges, and percussion lights the pollen. |
-| [Starling](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) | Bass spreads the flock, the melody steers it and percussion catches the folds of the wings. |
-| [Mirage](https://leemark.github.io/afterbloom/?world=Mirage#music=18-Velvet-6-1) | The dunes follow the spectrum from bass at the horizon to treble in the foreground. Listen for accents that brighten the eclipse. |
+| [Magnetism](https://leemark.github.io/afterbloom/?world=Magnetism#music=17-Signal-140014-1) | Hard bass hits break the inner strands. Watch them reconnect and split into a second pair of poles. |
+| [Mycelium](https://leemark.github.io/afterbloom/?world=Mycelium#music=17-Ember-5-1) | Spores travel from living tips to new sites. Four smaller colonies can take root as the camera draws back. |
+| [Abyss](https://leemark.github.io/afterbloom/?world=Abyss#music=17-Tide-27-1) | A flash travels from the nearest bell to distant jellies. Stay through a swell to catch the silhouette of a ray. |
+| [Cathedral](https://leemark.github.io/afterbloom/?world=Cathedral#music=17-Signal-140014-1) | Each of the twelve panes represents a pitch class. Listen for a chord change, then follow the colored shafts down to the floor. |
+| [Aurora](https://leemark.github.io/afterbloom/?world=Aurora#music=17-Signal-140014-1) | Notes send light along the ridges. Bass disturbs the water. At a climax the camera lifts toward a crown of light. |
+| [Cosmos](https://leemark.github.io/afterbloom/?world=Cosmos#music=17-Tide-27-1) | Follow one bright nursery as the camera moves in through the spiral arms. Individual stars answer the harmony. |
+| [Iris](https://leemark.github.io/afterbloom/?world=Iris#music=18-Hush-7-1) | The bud opens to reveal veins and dew. Watch the outer petals slip away and grow back. |
+| [Starling](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) | A flock splits around an opening and banks into a spiral. Accents run along the folds of its wings. |
+| [Mirage](https://leemark.github.io/afterbloom/?world=Mirage#music=18-Velvet-6-1) | A moving shadow darkens the dunes. Watch for the last bead of light at the edge of the sun and the first one as it returns. |
 
-The three links open a world with a suggested mix. Press **Play music** to start. Keep the world selected and switch moods to try a different pairing. **Copy link** in the music panel shares the music. To include the world, insert `?world=Iris`, `?world=Starling` or `?world=Mirage` immediately before `#music=`.
+Choose a link above and press **Play music**. A world keeps its progress while you visit another world in the same performance. Try staying in Mycelium for 30 seconds, pressing **W**, then **Shift + W** to return. **Reset look**, a new piece or a seek in a local file starts the visual history over. A shared link replays the music without saving your path through the worlds. To include a starting world, insert `?world=Iris` or another world name immediately before `#music=`.
 
-With **Follow musical structure** on, generated notes trigger small trails and drum sparks in the worlds. The controls for pitched trails and sparks also affect these accents. Files and the microphone use the sound you play to drive the scene. No additional setup is needed.
+With **Flow** on, select Iris and press **W** to see petals fold into birds. Press **Shift + W** to reverse the change. Try moving directly from Abyss to Aurora using the world menu, or from Mycelium to Cathedral. **Crossfade** gives a simpler dissolve. Lower **Camera movement** to keep the view steadier, or lower **Drift** to slow the eclipse and other long motions.
+
+With **Follow musical structure** on, generated notes trigger small trails and drum sparks in the worlds. The controls for pitched trails and sparks also affect these accents. For Signal, Tide and Ember, the sounding pad notes light the glass. For the four recorded moods, files and microphone, the glass follows prominent frequencies in the mixed audio. A bright overtone can light a different pane than the fundamental. No additional setup is needed.
 
 The second menu controls **how quickly the visuals respond**. Try **Percussive** for tight drum hits, **Fluid** for accents with a flowing tail, or **Ethereal** for gradual swells and long fades. Changing this profile leaves the music untouched.
 

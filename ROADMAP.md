@@ -14,6 +14,10 @@ Give each mood a changing acoustic environment. Explore synthesized shoreline so
 
 Give the instruments persistent visual identities. A melody can leave a trail, a drum can send a pulse through it and a bass note can move the foreground. Explore parallax, perspective and different compositions inside each of the six worlds. A recurring theme should bring something familiar back into view. Preserve the live response for microphone and file playback.
 
+### 20 · Nine evolving worlds
+
+Phase 20 shipped distinct musical responses, camera movement, persistent growth within a performance and eight choreographed Flow transitions. See the [world guide](docs/user-guide.md) for listening examples.
+
 ## Ideas to revisit
 
 ### 16A · Conduct the music
@@ -36,7 +40,7 @@ Save the last 30 to 60 seconds of generated music after hearing a moment worth k
 
 Save favorite pieces. Mutate a single idea or combine two pieces so a listener can recognize a little of each parent.
 
-### 20 · Afterbloom Radio
+### Afterbloom Radio
 
 Build seamless, hours-long performances with a changing sense of time and place. A broadcast could move through ambient and downtempo passages with occasional live conducting and a soundscape that follows the time of day.
 

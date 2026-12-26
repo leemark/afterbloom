@@ -1325,7 +1325,7 @@ function configureForm(){
  reportShape()
 }
 function defaultForm(){
- resetTravel();
+ resetTravel();resetChapters();
  foresight=$('foresight').checked=true;clearDirection();
  scoreOn=$('scoreOn').checked=true;clearFeel();voyage.held=false;resetVoyage();reflectWorld();
  evolution=1;memory.setWindow(60);holdShape=false;
@@ -1946,13 +1946,14 @@ function lightWorld(scene,p){
  }
 }
 const timbre={
- look:null,wash:0,
+ look:null,wash:0,note:0,chord:0,kick:0,chime:0,
  bass:0,drums:0,lead:0,pads:0,pitch:.5,phase:0,hue:0,
  variant:.5,axis:.5,drift:.5,flashes:[],notes:[],strength:0
 };
 function resetEnsemble(keep){
  const v=timbre;
  v.notes.length=v.flashes.length=0;
+ v.note=v.chord=v.kick=v.chime=0;
  v.bass=v.drums=v.lead=v.pads=v.strength=0;
  if(!keep){v.look=null;v.wash=0;v.variant=v.axis=v.drift=v.pitch=.5;v.hue=v.phase=0}
 }
@@ -1966,6 +1967,7 @@ function readEnsemble(dt,node,sensitivity){
  const scored=amount>0&&performing()&&scoreOn&&performance14.origin!=null;
  const score=scored?performance14.parts[0].score:null;
  let bass=0,drums=0,lead=0,pads=0,pitch=v.pitch;
+ v.chord=v.kick=v.chime=0;
  let variant=.5,axis=.5,drift=.5,hue=0;
  if(score){
    const {map}=score,now=musicClock();
@@ -2002,16 +2004,22 @@ function readEnsemble(dt,node,sensitivity){
        switch(e.voice){
         case 'kick':case 'snare':case 'hat':
          if(age>.66)break;
+         if(e.voice==='kick')v.kick=max(v.kick,power*exp(-age*7));
+         if(e.voice==='hat')v.chime=max(v.chime,.66*power*exp(-age*10));
          drums=max(drums,power*exp(-age*(e.voice==='hat'?15:8)));
          if(e.voice!=='hat'&&v.flashes.length<3)v.flashes.push({age,n:rand(9+Math.round(e.beat*96)),power});
          break;
         case 'bass':
          bass=max(bass,power*exp(-max(0,age-e.dur*.61)*6));break;
         case 'pad':case 'strings':case 'cloud':case 'wash':
+         if(e.voice!=='wash'&&age<e.dur)v.chord|=1<<(Math.round(e.note)%12);
          pads+=power*min(1,age*3.3)*exp(-max(0,age-e.dur)*2.8);break;
         case 'keys':case 'bell':case 'ep':case 'felt':case 'pluck':
          if(age>3.3)break;
-         if(!singing&&(e.phrase||!score.version)){pitch=n;singing=true}
+         if(!singing&&(e.phrase||!score.version)){
+           pitch=n;singing=true;v.note=Math.round(e.note)%12
+         }
+         v.chime=max(v.chime,power*exp(-age*5.6));
          lead=max(lead,power*(e.phrase?1:.54)*exp(-age*1.84));
          if((e.phrase||!score.version||e.voice==='bell')&&v.notes.length<6)
            v.notes.push({age,n,power,azimuth:tau*(e.note%12)/12,pan:e.pan||0,site:Math.floor(e.note%12/4)});
@@ -2031,6 +2039,7 @@ function readEnsemble(dt,node,sensitivity){
      axis=.5+.46*sin(a*.82+2.2*feel.motif);
      hue=23*sin(a*.52+s*3)
    }
+   if(amount)v.chord=heardPitches();
    bass=voices.body;drums=max(voices.kick,voices.air,voices.snap);
    lead=voices.song;pads=clamp(.7*mid+.5*heat);pitch=voices.pitch;
    v.strength=0
@@ -2206,6 +2215,101 @@ const worldNames=['Magnetism','Mycelium','Abyss','Cathedral','Aurora','Cosmos','
 const landscapes=[drawMagnetism,drawMycelium,drawAbyss,drawCathedral,drawAurora,drawCosmos,drawIris,drawStarling,drawMirage];
 const allWorlds=(1<<worldNames.length)-1;
 const anchors=Array.from({length:worldNames.length},()=>Array.from({length:3},()=>({x:0,y:0})));
+// A world keeps its own age and accumulated changes while it is off stage.
+// Transient cues are resampled from the sound when it returns. Never retain
+// audio, past frames or an unbounded history of note events.
+const chapters=[];
+function resetChapters(){
+ chapters.length=0;
+ for(let i=0;i<worldNames.length;i++)chapters.push({
+   time:0,motionTime:0,growth:0,swell:0,hush:0,peak:0,strike:0,chime:0,
+   note:0,chord:0,visits:0,echo:0,drift:still?0:1,
+   present:false,themes:0,turn:-1,charge:0,crestAge:60
+ });
+}
+resetChapters();
+function sceneStory(i){return chapters[i]}
+
+// A stereo recording has no note events. Pick up to three strong local
+// peaks, rejecting broad noise. These are colors for the glass, not a
+// transcription. Reuse the FFT already computed for the analyser.
+function heardPitches(){
+ const a=story.previous,step=story.binHz;
+ if(!story.peakHz||story.tonal<.17||story.energy<.06)return 0;
+ const lead=Math.round(69+12*Math.log2(story.peakHz/440))%12;
+ timbre.note=lead;
+ let mask=1<<lead,second=-1,third=-1,power=0,next=0,top=0;
+ for(let j=max(2,Math.ceil(155/step));j<a.length-1&&j*step<2400;j++){
+   const m=a[j];
+   if(m<.00045||m<=a[j-1]||m<a[j+1])continue;
+   const hz=step*(j+.5*(a[j+1]-a[j-1])/(2*m-a[j-1]-a[j+1]));
+   const pc=Math.round(69+12*Math.log2(hz/440))%12;
+   top=max(top,m);
+   if(pc===lead)continue;
+   if(m>power){
+     if(pc!==second){third=second;next=power}
+     second=pc;power=m
+   }else if(m>next&&pc!==second){third=pc;next=m}
+ }
+ if(second>=0&&power>top*.41)mask|=1<<second;
+ if(third>=0&&next>top*.41)mask|=1<<third;
+ return mask
+}
+function advanceChapters(dt,node,sens){
+ const v=voyage,sound=node?clamp(depth*sens):0;
+ const plan=sound?activePlan():null,cue=plan?.sections[direction.index];
+ const live=scoreOn&&sound?piece.current:null;
+ const theme=cue?.theme??live?.idx??-1;
+ // Retain a small set of familiar themes. File analysis can label many
+ // themes, so only remember the first 32 and never alias later IDs.
+ const known=theme>=0&&theme<32?1<<theme:0;
+ const dynamic=clamp((story.recent-.08)/max(.32,piece.crest-.08));
+ const lift=clamp((story.recent-story.longTerm)*2.25);
+ const swell=sound*clamp(.36*dynamic+.25*timbre.pads+.19*lift+.2*shape.swell+.4*feel.build);
+ const hush=sound*clamp(1.2-1.52*dynamic+.4*max(0,piece.slow-piece.fast));
+ const strike=sound*clamp(max(voices.kick*1.6,timbre.kick,hit*(.32+.68*voices.body)));
+ const chime=sound*clamp(max(voices.air*1.6,voices.snap*.78,timbre.chime));
+ const strength=mix.phrases?sound:0;
+ const release=strength*max(direction.landing,feel.drop,story.release);
+ const pace=Number($('speed').value)/.65;
+ const drift=clamp(pace);
+ for(let i=0;i<chapters.length;i++){
+   const c=chapters[i];
+   const visible=i===v.at||i===v.from&&v.fade<1;
+   if(!visible){c.present=false;continue}
+   if(!c.present){
+     c.present=true;c.visits++;c.chime=c.strike=c.peak=c.echo=0;c.crestAge=60;c.turn=-1
+   }
+   c.drift=drift;
+   c.strike=max(strike,c.strike*exp(-dt/.21));
+   c.chime=max(chime,c.chime*exp(-dt/.26));
+   c.note=timbre.note;c.chord=sound?timbre.chord:0;
+   c.swell=follow(c.swell,swell,dt,630,1290);
+   c.hush=follow(c.hush,hush,dt,820,450);
+   if(sound){
+     c.time+=dt;
+     // Integrate speed rather than multiplying the full history by the
+     // slider value. Breathing room slows a transit without a jump.
+     c.motionTime+=dt*pace*(1-.74*c.hush+.15*c.peak);
+     c.echo*=exp(-dt/3.2);
+     if(theme!==c.turn){
+       if(c.themes&known)c.echo=strength;
+       c.themes|=known;c.turn=theme
+     }
+     // Reserve the largest gestures for an arrival or a sustained rise.
+     // A long held passage can still blossom without a hard transient.
+     c.growth=1-(1-c.growth)*exp(-dt*strength*dynamic*(.026+.05*c.swell+.067*max(c.echo,feel.echo))*evolution);
+     c.charge=clamp(c.charge+dt*strength*(dynamic*(.025+.087*c.swell+.18*feel.build+.09*c.echo)-.04*c.hush));
+     if(strength&&c.crestAge>10&&dynamic>.28&&(release>.39||c.charge>=1)){
+       c.crestAge=0;c.charge=0
+     }
+   }
+   c.crestAge+=dt;
+   const crest=c.crestAge<6.8?sin(PI*pow(c.crestAge/6.8,.62))**2:0;
+   c.peak=follow(c.peak,crest*strength*(1-c.hush),dt,260,640)
+ }
+}
+
 function anchorWorld(world,point,x,y){
  const dest=anchors[world][point];dest.x=x;dest.y=y
 }
@@ -2225,7 +2329,7 @@ function strandPoint(scene,j,u,phase,out){
    x=c.x+r*(.8*cos(a)+u*.29*sin(7*u+phase+j)+u*.38);
    y=c.y+r*(2.8*u-.56+.38*sin(a)+.19*cos(a+u*7+phase))
  }else if(scene===3){
-   const c=center[0],theta=tau*(j%14)/14+.16*cos(phase*.31)+.19*sin(tau*u)*sin(a);
+   const c=center[0],theta=tau*(j%12)/12+.16*cos(phase*.31)+.19*sin(tau*u)*sin(a);
    const r=.24*sin(PI*u)*(.88+.24*d);
    x=c.x+r*cos(theta);y=c.y+r*sin(theta)
  }else if(scene===4){
@@ -2252,6 +2356,112 @@ function strandPoint(scene,j,u,phase,out){
  }
  out.x=x;out.y=y
 }
+// Five subject-to-subject transformations, plus the arch and starlight
+// crossings. Always project from both live scenes. Reversing a transition
+// just reverses the parameter, even halfway through a gesture.
+function crossingKind(a,b){
+ return min(a,b)*10+max(a,b)
+}
+function choreographed(pair){
+ return pair===8||pair===13||pair===23||pair===24||pair===34||pair===45||pair===58||pair===67
+}
+function crossSubjects(pair,f,p,phase){
+ const a=anchors[Math.floor(pair/10)],b=anchors[pair%10];
+ const A=a[0],B=b[0],pen=(1+.24*voices.snap+.3*motion.width)/R;
+ const blend=(x,y,k)=>x+(y-x)*k;
+ const smooth=x=>{const u=clamp(x);return u*u*(3-2*u)};
+ const fill=(s,c,alpha)=>{ctx.fillStyle=c;ctx.globalAlpha=clamp(inkLight*alpha);ctx.fill(s)};
+ if(pair===67){
+   // Each translucent petal detaches along its own radius, folds along
+   // the central vein, then banks toward the tangent of the flock.
+   const spin=Math.atan2(a[1].y-A.y,a[1].x-A.x);
+   const dx=b[2].x-b[1].x,dy=b[2].y-b[1].y;
+   for(let j=0;j<24-4*detail;j++){
+     const u=j*2.39996323+spin,d=(j*.618034)%1,q=sin(13*j+phase);
+     const k=smooth(f*1.4-.36*d),flight=k*(1-k)*4;
+     const r=.34+.42*d+.13*flight,along=1.58*(d-.5);
+     const x=blend(A.x+r*cos(u),B.x+along*dx,k)+flight*.14*sin(u+phase);
+     const y=blend(A.y+r*sin(u),B.y+along*dy+.155*q,k)-flight*(.24+.13*sin(u));
+     const heading=Math.atan2(dy,dx)+.26*q;
+     const angle=u+k*Math.atan2(sin(heading-u),cos(heading-u));
+     const fold=smooth((k-.23)/.56),flap=sin(phase*5+u+f*5)*fold;
+     const size=(.169+.061*d)*(1-.63*k),light=.58+.42*sin(u)**2;
+     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(size,size);
+     for(const side of [-1,1]){
+       const lift=side*(.39+.73*fold)+.34*flap;
+       const wing=new Path2D();wing.moveTo(-1,0);
+       wing.bezierCurveTo(-.51,side*.42,-.14-.54*fold,lift,-.35*fold,lift);
+       wing.quadraticCurveTo(.48,lift*(.82-.65*fold),1-.4*fold,0);wing.closePath();
+       const color=side>0?p[2]:p[j%2?3:5];
+       fill(wing,color,(.21+.32*fold)*light);trace(wing,color,pen/size,.72*light)
+     }
+     const keel=new Path2D();keel.moveTo(-1,0);keel.lineTo(.82,0);
+     trace(keel,p[4],1.32*pen/size,.88);ctx.restore()
+   }
+   return
+ }
+ const n=[54,42,30][detail],steps=[36,29,23][detail];
+ for(let j=0;j<n;j++){
+   const d=j/(n-1),v=d*2-1,theta=tau*d,q=j*2.39996323;
+   const shade=.5+.5*cos(q),col=p[[1,2,5,3,2,4][j%6]];
+   const k=smooth(1.32*f-.27*shade-.025),arch=4*k*(1-k);
+   const strand=new Path2D();
+   let x=0,y=0;
+   for(let i=0;i<=steps;i++){
+     const u=i/steps,lobe=sin(PI*u);
+     let x0,y0,x1,y1;
+     if(pair===8){
+       // The two magnetic poles unravel, stretching the field into dune crests.
+       const tip=a[1],r=b[1+j%2];
+       x0=blend(A.x,tip.x,u)-.43*v*lobe*(tip.y-A.y);
+       y0=blend(A.y,tip.y,u)+v*lobe*(.48+.22*cos(phase+theta));
+       x1=(2*u-1)*min(2.2,.55*w/R);
+       y1=r.y+.45*v+.08*cos(6*u+theta+phase*.3)+.039*sin(12*u+4*v);
+     }else if(pair===13||pair===23){
+       // Fibers straighten into ribbed vaults, meeting at the keystone.
+       const root=a[j%3],side=j%2?1:-1,h=.37+.84*d;
+       x0=root.x+(pair===13?u*.62*cos(q):.21*sin(q))+.094*u*sin(9*u+phase+q);
+       y0=root.y+(pair===13?u*.62*sin(q):.88*u);
+       x1=B.x+side*h*(1-u**4);
+       y1=B.y+h*(.83-1.84*u)+.03*sin(theta);
+     }else if(pair===24||pair===34||pair===45){
+       // Bells, glass and starlight share a seam along the curtain hem.
+       const sky=pair===45?a:b,side=sky[v<0?0:2],c=sky[1];
+       const hem=blend(c.x,side.x,1.21*Math.abs(v));
+       const roof=blend(c.y,side.y,Math.abs(v))+.09*sin(theta*2.3+phase);
+       x1=hem*(1-.28*u)+.14*u*sin(phase)+.041*sin(5*u+theta);
+       y1=roof-u*(.5+.28*shade);
+       if(pair===24){
+         const bell=a[j%3];
+         x0=bell.x+.19*cos(q)+(.04+.08*u)*sin(q+8*u+phase);
+         y0=bell.y+.09*sin(q)+u*(.62+.33*shade)
+       }else if(pair===34){
+         const radius=.055+.27*lobe;
+         x0=A.x+radius*cos(theta+.13*sin(tau*u));y0=A.y+radius*sin(theta+.13*sin(tau*u))
+       }else{
+         x0=x1;y0=y1;
+         const r=.13+.78*u,angle=theta+u*3.34+.34*phase;
+         x1=B.x+r*cos(angle);y1=B.y+r*(.44*sin(angle)-.26*cos(angle))
+       }
+     }else{
+       // Wind two spiral arms around a common focus until the sun closes.
+       const r=.075+(.5+.58*d)*u,angle=PI*(j%2)+3.7*r+.51*phase+.67*v;
+       x0=A.x+r*cos(angle);y0=A.y+r*(.42*sin(angle)-.25*cos(angle));
+       const ring=theta+1.67*(u-.5)+phase*.21,rim=.28+.04*v+.04*lobe;
+       x1=B.x+rim*cos(ring);y1=B.y+rim*sin(ring)
+     }
+     x=blend(x0,x1,k)+.069*lobe*arch*sin(q+phase+5*u);
+     y=blend(y0,y1,k)-.13*lobe*arch;
+     if(i)strand.lineTo(x,y);else strand.moveTo(x,y);
+     if(i===1+Math.floor((steps-1)*((d+.59*f)%1))){
+       glow(x,y,.022+.019*shade,col,.41);dot(x,y,pen*(.94+.72*shade),p[4],.89)
+     }
+   }
+   trace(strand,col,(.79+.59*shade)*pen,.39+.37*shade);
+   if(j%2===0)trace(strand,col,.013+.021*shade,.092)
+ }
+}
+
 function weaveWorlds(p,base){
  const v=voyage;
  if(!weave||v.fade<=.035||v.fade>=.965)return;
@@ -2265,6 +2475,13 @@ function weaveWorlds(p,base){
  const width=(.85+.34*voices.body+.23*motion.width)/R;
  const pen=1+.28*voices.kick+.45*voices.air;
  inkLight=base*strength*(1+.45*motion.light)*(.54+.1*detail);
+ const pair=crossingKind(a,b);
+ if(choreographed(pair)){
+   inkLight=base*strength*(1+.45*motion.light)*(.87+.08*detail);
+   crossSubjects(pair,f,p,phase);
+   inkLight=base;
+   return
+ }
  for(let j=0;j<n;j++){
    const strand=new Path2D(),q=j*2.39996323,d=.5+.5*cos(q),color=p[[1,2,5,3,4][j%5]];
    const speed=.23+.18*d,offset=(j*.618034+phase*speed)%1;
@@ -2306,6 +2523,13 @@ const magnetField=(()=>{
 })();
 function drawMagnetism(p){
  const {one:xs,two:ys,streams}=magnetField;
+ const memory=sceneStory(0);
+ // When the field matures, a pair of opposite currents peels away.
+ // Both stream endpoints and the secondary poles share these projections.
+ const split=clamp((memory.growth-.13)*2.4);
+ const strain=memory.drift*(.45*memory.swell+.55*memory.peak);
+ const fracture=clamp((memory.strike-.13)*1.31)*memory.drift;
+ const shear=split*split*(3-2*split)*(.23+.17*strain+.035*cos(t*.53));
  const time=t*.54+shape.clock*.24;
  const travel=t*.105+shape.clock*.069,drift=.46*sin(time*.42)+.36*(feel.motif-.5);
  const tall=clamp((h/w-.73)*1.6);
@@ -2318,7 +2542,7 @@ function drawMagnetism(p){
  const whirl=1.23*sin(.3*time)+.21*(pitch-.5)*lead;
  const mass=.89+.26*lace;
  const sep=(.461+.254*gather)*mass-.027*bass+.051*shape.breath+.025*feel.beat-.065*feel.build+.082*feel.drop
-   -.094*voices.body+.028*voices.kick;
+   -.094*voices.body+.028*voices.kick+.085*strain+.054*fracture;
  const skew=.14*(lace-.5)+.51*sin(.51*time)+.24*(feel.signature-.5)+.26*lens.x+.25*(voices.pitch-.5)*voices.song;
  const cs=cos(skew),sn=sin(skew),elev=.18*cos(.374*time)+.15*lens.y;
  const ce=cos(elev),se=sin(elev),focal=.225+.068*lens.push;
@@ -2328,7 +2552,9 @@ function drawMagnetism(p){
  // Project each focus with the same rotation and depth as the field.
  const poles=[-1,1].map(dir=>{
    const d=1/(1+focal*dir*sep*sn*ce),x=dir*sep*cs*d,y=dir*sep*sn*se*d;
-   return {dir,d,x,y,col:dir<0?p[1]:p[3],warm:dir<0?p[2]:p[4],charge:dir<0?voices.kick:voices.snap}
+   const orbit=dir*.75+time*.53+skew;
+   const dx=dir*shear*.47*cos(orbit*.77),dy=dir*shear*sin(orbit);
+   return {dir,d,x,y,dx,dy,col:dir<0?p[1]:p[3],warm:dir<0?p[2]:p[4],charge:dir<0?voices.kick:voices.snap}
  });
  const fieldColor=ctx.createLinearGradient(poles[0].x,poles[0].y,poles[1].x,poles[1].y);
  fieldColor.addColorStop(0,p[1]);fieldColor.addColorStop(.32,p[2]);
@@ -2353,6 +2579,15 @@ function drawMagnetism(p){
    const tilt=side*PI+.58*sin(base+time*.40)+.47*cos(.66*time+.92*ring);
    const spread=.13+.055*cos(base+time)+.021*feel.half;
    const speed=.34+.88/(1+ring*.5);
+   const left=poles[0],right=poles[1],forkL=(ring+side)%3===1,forkR=(ring+side)%3===2;
+   const offX=forkL?left.dx:0,offY=forkL?left.dy:0;
+   const spanX=(forkR?right.dx:0)-offX,spanY=(forkR?right.dy:0)-offY;
+   // Only the inner shells break. Leave the outer loops in place and
+   // pull the loose ends away from each other as the gap opens.
+   const tear=ring<4?clamp((fracture-.079*ring)*1.24):0;
+   const half=Math.floor(steps*tear*(.145+.045*cos(base+time)));
+   const seam=steps/2+Math.round(.048*steps*sin(time+ring));
+   const before=seam-half,after=seam+half;
    for(let j=0;j<lines;j++){
      const u=j/(lines-1),q=2*u-1,idx=(id*10+j)*40;
      const a=max(.055,min(2.58,shell+q*spread));
@@ -2376,17 +2611,38 @@ function drawMagnetism(p){
        const y=rho*cos(off),z=rho*sin(off);
        const depth=z*cs-ax*sn;
        const perspective=1/max(.40,1-focal*(depth*ce+y*se));
-       const x2=xs[k]=perspective*(ax*cs+z*sn),y2=ys[k]=perspective*(y*ce-depth*se);
-       if(k)ribbon.lineTo(x2,y2);else ribbon.moveTo(x2,y2)
+       const u=k/steps,force=1-.22*strain*4*u*(1-u);
+       const spring=half?tear*max(0,1-7*Math.abs(Math.abs(k-seam)-half)/steps):0;
+       const x2=xs[k]=perspective*(ax*cs+z*sn)+offX+u*spanX;
+       const y2=ys[k]=perspective*(y*ce-depth*se)*force+offY+u*spanY+
+           spring*(k<seam?1:-1)*(.064*cos(base)+q*.019);
+       if(!k||(half&&k===after))ribbon.moveTo(x2,y2);
+       else if(!half||k<=before||k>after)ribbon.lineTo(x2,y2)
      }
      const edge=j===0||j===lines-1;
      const col=ring>5?p[5]:fieldColor;
-     const weight=(1-.18*braid)*detailGain*(.64+.36*feel.air)*(.98+.24*heat+.18*feel.beat);
+     const weight=(1-.18*braid)*detailGain*(.64+.36*feel.air)*(.98+.24*heat+.18*feel.beat)*
+       (1-memory.hush*(ring>3?.78:.23));
      trace(ribbon,col,(edge?1.12:.73)*pen/R,(edge?.34:.19)*weight*bright);
      if(edge)trace(ribbon,col,.019*pen,.035*weight*bright);
+     if(half&&edge){
+       for(const k of [before,after]){
+         glow(xs[k],ys[k],.049,k===before?p[1]:p[3],.52*tear);
+         dot(xs[k],ys[k],(1+1.35*tear)/R,p[4],.84*tear)
+       }
+       if(j===0&&ring<3){
+         const arc=new Path2D(),flash=sin(PI*tear)*bright;
+         arc.moveTo(xs[before],ys[before]);
+         for(let n=1;n<=8;n++){
+           const f=n/8,wiggle=sin(PI*f)*.046*sin(8.31*n+base+8*tear);
+           arc.lineTo(xs[before]*(1-f)+xs[after]*f,ys[before]*(1-f)+ys[after]*f+wiggle)
+         }
+         trace(arc,p[2],.027,flash*.19);trace(arc,p[4],1.12*pen/R,.94*flash)
+       }
+     }
      // Two opposing wavefronts travel along the projected curves. A section
      // of the field catches the light, then releases it before the next pass.
-     if(j===0&&ring<6){
+     if(j===0&&ring<6&&!half){
        const progress=(travel*1.86+.041*ring+.32*side)%1;
        const phase=side?1-progress:progress;
        const start=max(0,Math.floor((phase-.09)*steps)),end=min(steps,Math.ceil((phase+.09)*steps));
@@ -2403,6 +2659,7 @@ function drawMagnetism(p){
        const b=streams[point+idx],c=streams[point+idx+9];
        const pos=(point+b)/levels+travel*speed*(.86+.27*c)+.025*feel.drop;
        const f=(side?1-pos+Math.floor(pos):pos-Math.floor(pos))*steps,k=min(steps-1,Math.floor(f)),mix=f-k;
+       if(half&&k>=before&&k<after)continue;
        const dx=xs[k+1]-xs[k],dy=ys[k+1]-ys[k];
        const x=xs[k]+mix*dx,y=ys[k]+mix*dy;
        const l=(.09+.22*c+.10*high+.16*voices.air)*steps/100*(side?-1:1);
@@ -2419,9 +2676,19 @@ function drawMagnetism(p){
  for(let i=0;i<4;i++){
    const width=(.58+.31*i+.24*high)*pen/R;
    const shine=.22+.15*i+.13*high+.06*feel.quarter;
-   trace(trails[i],i===3?p[4]:fieldColor,width,shine*detailGain);
+   trace(trails[i],i===3?p[4]:fieldColor,width,shine*detailGain*(1-.69*memory.hush));
  }
- for(const {dir,x,y,d,col,warm,charge} of poles){
+ for(const {dir,x,y,d,dx,dy,col,warm,charge} of poles){
+   if(shear>.004){
+     const xx=x+dx,yy=y+dy,alpha=clamp(shear*5);
+     const tether=new Path2D();
+     for(let k=-2;k<=2;k++){
+       tether.moveTo(x,y);tether.quadraticCurveTo(x+dx*.5+dy*k*.19,y+dy*.5-dx*k*.19,xx,yy)
+     }
+     trace(tether,col,pen/R,alpha*(.47+.42*memory.chime));
+     glow(xx,yy,.17*d,col,alpha*(.64+.29*memory.swell));
+     glow(xx,yy,.056*d,warm,.82*alpha);dot(xx,yy,.009*d,p[4],.95*alpha)
+   }
    const r=(.05+.008*shape.breath+.016*charge+.003*feel.beat)*d;
    // Mask the point where all 144 streamlines stack, then relight the core.
    ctx.save();ctx.translate(x,y);
@@ -2512,11 +2779,26 @@ function growMycelium(){
    }
    return site
  }
- return [patch(-.98,.38,.53,14,1),patch(.84,-.3,.63,17,2),patch(-.12,.03,.84,23,0)]
+ // Four small daughter colonies are seeded once, so their identifying
+ // forks survive changes of quality and later returns to this scene.
+ const sites=[patch(-.98,.38,.53,14,1),patch(.84,-.3,.63,17,2),patch(-.12,.03,.84,23,0)];
+ for(const [x,y,r,parent,delay] of [[-.71,-.49,.31,2,.02],[.59,.48,.39,2,.21],
+      [-1.34,-.17,.32,0,.47],[1.24,.23,.35,1,.69]]){
+   const daughter=patch(x,y,r,7,sites[parent].hue===2?1:2);
+   // Find a root that points toward the undistorted landing site.
+   let nearest=Infinity;
+   for(const arm of sites[parent].arms)if(!arm.depth){
+     const tip=arm.nodes[arm.nodes.length-1],dist=(tip.x-x)**2+(tip.y-y)**2;
+     if(dist<nearest){nearest=dist;daughter.source=arm}
+   }
+   daughter.delay=delay;sites.push(daughter)
+ }
+ return sites
 }
 let fungalNetwork;
 function drawMycelium(p){
  const sites=fungalNetwork||(fungalNetwork=growMycelium());
+ const memory=sceneStory(1);
  const clock=t*.61+shape.clock*.28;
  const phase=clock*.62+(feel.signature-.5)*2,angle=.17*sin(phase*.37)+.23*motion.curl;
  const mixA=.047+.017*mid+.036*motion.curl,mixB=.05+.026*low+.018*feel.drop;
@@ -2530,7 +2812,12 @@ function drawMycelium(p){
  const roll=angle+(h>w?-1.19+.41*lean:.66*lean);
  const spiral=.83*sym+.18*sin(clock*.39+timbre.phase);
  ctx.rotate(roll);
+ // Begin close to the mother colony. As the spores take root the
+ // camera backs out, keeping newly settled colonies in the frame.
+ const pull=1+(.1-.22*memory.growth)*lens.amount*memory.drift;
+ ctx.scale(pull,pull);
  for(const site of sites){
+   if(site.source&&memory.growth<=site.delay)continue;
    // Shared vertices move once, preserving both sides of every junction.
    const z=site.hue===0?.77:site.hue===1?-.73:-.33;
    const sway=.06*sin(.23*clock+site.phase);
@@ -2551,7 +2838,7 @@ function drawMycelium(p){
          +(y*c+u*b)*span*(.94+.65*lean)
    }
    const {u,v}=site.hub;
-   anchorWorld(1,sites.indexOf(site),u*cos(roll)-v*sin(roll),u*sin(roll)+v*cos(roll))
+   if(!site.source)anchorWorld(1,sites.indexOf(site),pull*(u*cos(roll)-v*sin(roll)),pull*(u*sin(roll)+v*cos(roll)))
  }
  // Braided trunks carry nutrients between colonies.
  for(let j=0;j<2;j++){
@@ -2566,14 +2853,37 @@ function drawMycelium(p){
        path.lineTo(a.u+v*dx-beta*dy,a.v+v*dy+beta*dx)
      }
    }
-   trace(path,p[j?1:5],.75*line,.21+.16*feel.echo)
+   trace(path,p[j?1:5],.75*line,(.21+.16*feel.echo+.22*memory.strike)*(1-.79*memory.hush))
  }
  for(const site of sites){
    const o=site.hub,r=site.r,g=site.hue;
    const base=p[[1,5,3][g]],rim=p[[2,1,4][g]];
+   let settled=1;
+   if(site.source){
+     const age=memory.growth-site.delay;
+     if(age<=0)continue;
+     const host=site.source;
+     const u=clamp(age/.065);
+     settled=clamp((age-.065)/.20);
+     // Trace the arc from the parent's live tip. Leave behind a
+     // conducting thread when the spore lands, thinning with age.
+     const root=host.tx,stem=host.ty;
+     const mx=(root+o.u)*.5+(o.v-stem)*.44,my=(stem+o.v)*.5-(o.u-root)*.44;
+     const ax=root+(mx-root)*u,ay=stem+(my-stem)*u;
+     const x=ax*(1-u)+u*(mx+(o.u-mx)*u),y=ay*(1-u)+u*(my+(o.v-my)*u);
+     const path=new Path2D();
+     path.moveTo(root,stem);path.quadraticCurveTo(ax,ay,x,y);
+     trace(path,base,.018,.086*u);trace(path,rim,line*(.76+.67*memory.strike),.59-.33*settled);
+     const flash=clamp(u*7)*(1-settled)*(.76+.24*memory.chime);
+     glow(x,y,.089,base,.84*flash);
+     glow(x,y,.032,rim,.86*flash);dot(x,y,.008,p[4],flash);
+     if(!settled)continue
+   }
    const crop=sin(clock*.56+site.phase);
-   const growth=.81+.20*crop+.11*feel.motif+.12*feel.drop+.12*voices.body+.1*voices.song;
-   const lum=(.68+.17*high+.14*feel.half+.19*hit+.18*voices.snap)*(g===0?1:g===1?.76:.88);
+   const growth=site.source?settled*(1.21+.12*crop+.26*memory.swell):
+      .81+.20*crop+.11*feel.motif+.12*feel.drop+.12*voices.body+.1*voices.song+.13*memory.growth;
+   const lum=(.68+.17*high+.14*feel.half+.19*hit+.18*voices.snap)*(g===0?1:g===1?.76:.88)
+      *(1-(g===0?.11:.69)*memory.hush)*clamp(6*settled);
    const veins=[new Path2D(),new Path2D(),new Path2D(),new Path2D()];
    const tips=new Path2D(),sap=new Path2D(),hairs=new Path2D(),seeds=new Path2D();
    glow(o.u,o.v,r*.85,base,.22*lum);
@@ -2589,7 +2899,7 @@ function drawMycelium(p){
      const tide=.5+.5*sin(season);
      const reach=.48+.57*tide+.15*voices.song+.06*voices.body;
      const span=(end-start);
-     const margin=growth+.17*sin(arm.phase+clock*.63);
+     const margin=growth+.17*settled*sin(arm.phase+clock*.63);
      const edge=arm.front=min(arm.parent?start+(arm.parent.front-start)*2.2:2,margin,start+span*reach);
      if(start>=edge)continue;
      const path=veins[depth],head=nodes[0];
@@ -2608,6 +2918,7 @@ function drawMycelium(p){
        }
        if(v.d>=edge)break
      }
+     if(!depth){arm.tx=x;arm.ty=y}
      if(depth===0||arm.spark>.51){
        const open=min(1,(edge-start)*35),bud=clamp(.53+.47*cos(season));
        const radius=(.51+arm.spark*1.16)*(1+.22*feel.quarter+.38*voices.air+.26*bud)*open/R;
@@ -2617,7 +2928,7 @@ function drawMycelium(p){
        // selected primary branches. The lead voice stirs their gills.
        if(depth===0&&arm.spark>.45&&detail<2){
          const bloom=clamp((edge-start)/span*3-1.6)*(.64+.36*bud);
-         const size=r*bloom*(.045+.064*timbre.drift+.042*timbre.lead);
+         const size=r*bloom*(.054+.064*timbre.drift+.042*timbre.lead+.045*memory.swell);
          const end=nodes[nodes.length-1],last=nodes[nodes.length-2];
          const a=Math.atan2(end.v-last.v,end.u-last.u)+.24*sin(phase+arm.phase);
          const spread=.62+.71*timbre.axis+.14*timbre.lead;
@@ -2660,7 +2971,7 @@ function drawMycelium(p){
    ctx.globalCompositeOperation='source-over';
    trace(veins[0],'#030612',3.15*line,g===0?.32:.24);
    ctx.globalCompositeOperation='lighter';
-   trace(veins[0],base,.016,.057*lum);
+   trace(veins[0],base,.016,(.057+.14*memory.strike)*lum);
    trace(veins[0],rim,1.17*line,.77*lum);
    trace(hairs,base,.79*line,.51*lum);
    ctx.globalAlpha=clamp(inkLight*lum*(.12+.13*timbre.pads));ctx.fillStyle=rim;ctx.fill(cups);
@@ -2669,17 +2980,42 @@ function drawMycelium(p){
    trace(veins[1],base,.91*line,.72*lum);
    trace(veins[2],rim,.68*line,.56*lum);
    trace(veins[3],base,.58*line,.43*lum);
-   ctx.globalAlpha=clamp(inkLight*lum*.61);ctx.fillStyle=rim;ctx.fill(tips);
+   ctx.globalAlpha=clamp(inkLight*lum*(.61+.4*memory.chime));ctx.fillStyle=rim;ctx.fill(tips);
    ctx.globalAlpha=clamp(inkLight*(.45+.55*voices.air));ctx.fillStyle=p[4];ctx.fill(seeds);
    trace(sap,p[4],(1.48+.74*voices.snap)*line,.83*lum);
-   glow(o.u,o.v,.076+.043*voices.kick,p[4],.39+.21*hit+.13*voices.kick);
+   glow(o.u,o.v,.076+.043*voices.kick,p[4],(.39+.21*hit+.13*voices.kick)*clamp(settled*6));
  }
  ctx.restore()
 }
 
 // Moon jellies. The bell pushes out as it flattens, then contracts.
 // Each filament samples that displacement with a delay down its length.
+
 function drawAbyss(p){
+ const sea=sceneStory(2),age=sea.time,travel=sea.drift*lens.amount;
+ // A brief glimmer on the nearest bell propagates to the others by distance.
+ // Keep a handful of calls alive, including the pitch that originated each.
+ const calls=sea.calls??=[];
+ if(sea.seen!==sea.visits){
+   calls.length=0;sea.passage=null;sea.lastChime=0;sea.seen=sea.visits
+ }
+ if(sea.chime>.18&&sea.chime>(sea.lastChime||0)+.035
+    &&(!calls.length||age-calls[calls.length-1].at>.36)){
+   calls.push({at:age,pitch:sea.note,force:Math.sqrt(sea.chime)})
+ }
+ sea.lastChime=sea.chime;
+ while(calls.length&&age-calls[0].at>4)calls.shift();
+ const response=(range,group)=>{
+   let light=0;
+   for(const call of calls){
+     const dt=age-call.at-range;
+     if(dt>=0&&dt<1.1)light=max(light,call.force*(group<0||call.pitch%3===group?1:.38)
+       *clamp(16*dt)*exp(-dt*3.7))
+   }
+   return light
+ };
+ const gathering=clamp(.74*sea.growth+.61*sea.swell+.24*sea.echo+.53*sea.peak)*(1-.84*sea.hush);
+ const descent=travel*sea.growth;
  const time=t*1.25+shape.clock*.36, current=.23*motion.curl+.17*(feel.signature-.5);
  const span=w/(2*R),depthY=h/(2*R),width=1+.51*motion.width;
  const op=(path,fill,alpha)=>{
@@ -2688,7 +3024,8 @@ function drawAbyss(p){
  const noise=i=>{const x=sin(i*43.879+3.4)*2398.64;return x-Math.floor(x)};
  // A slow descent. Water, the shoal and the closest suspended particles
  // shift at different rates as the eye travels through the column.
- const camX=.135*lens.x,camY=.079*lens.y,approach=lens.push-.5;
+ const camX=.135*lens.x+.15*descent*sin(.15*age),camY=.079*lens.y+.093*descent,
+   approach=lens.push-.5+travel*(.59*sea.hush-.39*sea.peak);
  const shoal=timbre.axis-.5,flow=timbre.drift-.5;
  const lightX=.25*sin(time*.22)-.28-.24*camX+.87*shoal;
  const focus=.2+.6*voices.pitch;
@@ -2696,7 +3033,7 @@ function drawAbyss(p){
  const height=max(1.2,depthY*1.28);
  const beam=ctx.createLinearGradient(0,-height,0,height*.58);
  beam.addColorStop(0,p[2]);beam.addColorStop(.43,p[1]+'64');beam.addColorStop(1,p[0]+'00');
- glow(lightX,-height*.9,.9,p[1],.12+.22*voices.song+.08*voices.snap);
+ glow(lightX,-height*.9,.9,p[1],.15+.22*voices.song+.08*voices.snap+.27*sea.peak);
  for(let i=0;i<46-detail*10;i++){
    const x=lightX+(noise(i)-.5)*2.15+.05*sin(time*.71+i),
      tilt=(x-lightX)*.6+.23+.05*sin(time*.12+i),r=.006+noise(i+175)**3*.15;
@@ -2706,6 +3043,70 @@ function drawAbyss(p){
    const aim=1-clamp(4*Math.abs(noise(i)-focus));
    path.closePath();op(path,beam,(.014+.039*noise(i+11))*
      (.72+.22*sin(i+time)+.22*mid+1.1*voices.song*aim+.25*voices.snap))
+ }
+ // An old ray crosses the light shaft on slow, counterphased wing strokes.
+ // The first crossing follows a swell, then leave a long stretch of open sea.
+ const crossing=sea.motionTime;
+ if(sea.drift>0&&sea.swell+.65*sea.peak>.43&&crossing>7
+   &&(sea.passage==null||crossing-sea.passage>55))sea.passage=crossing;
+ const pass=(crossing-(sea.passage??-60))/15;
+ if(pass>=0&&pass<1){
+   const wing=sin(2.1*time),crest=sin(2.1*time-1.6);
+   const xx=(2*pass-1)*(span+1.47),yy=-min(.49,depthY*.55)-.11*sin(PI*pass)+.066*cos(2*time);
+   const opacity=clamp(min(pass,1-pass)*6)*sea.drift;
+   glow(xx,yy,.88,p[1],.29*opacity);
+   ctx.save();ctx.translate(xx,yy);ctx.rotate(-.27+.12*sin(5*pass));
+   ctx.scale(.72,.405+.054*wing);
+   const ray=new Path2D(),tail=new Path2D(),rim=new Path2D();
+   const mouth=new Path2D();
+   mouth.moveTo(.431,-.19);mouth.quadraticCurveTo(.397,0,.431,.19);
+   mouth.lineTo(.15,0);mouth.closePath();
+   for(const s of [1,-1]){
+     // Far and near tips lift together, shortening in projection on upstroke.
+     const tip=s*(1.19+.18*crest)+.22*wing,dx=-.52+.14*crest;
+     const join=(a,b,c,d,e,f)=>ray.bezierCurveTo(a,b*s,c,d*s,e,f*s);
+     ray.moveTo(.38,.1*s);
+     join(.5,.125,.56,.15,.6,.115);join(.53,.211,.48,.176,.4,.25);
+     join(.34,.327,.34,.338,.29,.4);join(.19,.55,-.07,.83+.16*wing,dx,s*tip);
+     join(dx+.12,s*tip-.31,-.29,.41,-.44,.18);
+     join(-.49,.124,-.55,.11,-.565,.076);join(-.54,.07,-.49,.068,-.51,0);
+     ray.lineTo(.36,0);ray.lineTo(.38,.1*s);
+     rim.moveTo(.29,.4*s);rim.bezierCurveTo(.19,.55*s,-.07,s*(.83+.16*wing),dx,tip)
+   }
+   tail.moveTo(-.48,0);tail.bezierCurveTo(-.79,-.061*wing,-1,.11*crest,-1.55,.24*crest);
+   ctx.globalCompositeOperation='source-over';
+   op(ray,'#02091a',.91*opacity);op(mouth,'#02091a',.91*opacity);
+   trace(tail,'#02091a',.012,.85*opacity);
+   ctx.globalCompositeOperation='lighter';trace(rim,p[1],1.5/R,.29*opacity);
+   const gills=new Path2D();
+   for(const side of [-1,1])for(let n=0;n<5;n++){
+     const x=.23-.047*n;
+     gills.moveTo(x,side*.114);gills.quadraticCurveTo(x-.042,side*.195,x+.015,side*(.29-.006*n))
+   }
+   trace(gills,p[1],1.18/R,.12*opacity);
+   ctx.restore()
+ }
+ // Distant bells gradually populate the water column. A low-detail silhouette
+ // keeps a large migration cheaper to draw than a single foreground animal.
+ if(gathering>.01)for(let i=0;i<[68,43,24][detail];i++){
+   const z=noise(835+i),period=(noise(i+603)+time*(.013+.025*z))%1;
+   const x=(noise(i+776)-.5)*span*2.38+.15*sin(i+time*.34)-camX*z;
+   const y=(.5-period)*depthY*2.56-camY*z;
+   const reveal=clamp((gathering-.91*noise(i+474))*7)*sin(period*PI);
+   if(reveal<.012||Math.abs(x)>span*1.3||Math.abs(y)>depthY*1.25)continue;
+   const echo=response(.94+.76*(1-z)+.22*Math.abs(x),i%3);
+   const a=reveal*(.16+.3*z+.6*echo),r=.009+.043*z*z;
+   const u=r*(.94+.22*sin(2.4*time+i)),v=r*(.86-.19*sin(2.4*time+i));
+   const color=i%4===0?p[3]:i%3?p[2]:p[5],body=new Path2D(),threads=new Path2D();
+   body.moveTo(x-u,y);body.bezierCurveTo(x-u,y-v*1.36,x+u,y-v*1.36,x+u,y);
+   body.quadraticCurveTo(x,y+.38*v,x-u,y);
+   op(body,color,a*(.41+.53*echo));trace(body,color,.79/R,a);
+   for(let j=-1;j<=1;j++){
+     const xx=x+j*.6*u,yy=y+(2.2+.68*cos(i+j))*r;
+     threads.moveTo(xx,y);threads.bezierCurveTo(xx,y+r,x+.82*r*sin(i+time),y+r,xx+r*sin(time*1.3+i+j),yy)
+   }
+   trace(threads,color,.73/R,a*.62);
+   glow(x,y-.54*r,r*3.4,color,a*(.32+.67*echo))
  }
  for(let i=0;i<152-detail*40;i++){
    const z=noise(i+5),u=noise(i+190)-time*(.005+.018*z);
@@ -2745,7 +3146,9 @@ function drawAbyss(p){
    size*=1+.192*approach*proximity;
    const phase=time*(1+.07*id)+id*7.8;
    const swim=2.28*phase,beat=.19*feel.beat+.34*shape.breath+.08*hit+.19*voices.body;
-   const crush=.53+.34*sin(swim)+.13*sin(2*swim+.38)-beat*.54;
+   const answer=response(front?0:.27+id*.13,front?-1:id%3);
+   const crush=.53+.34*sin(swim)+.13*sin(2*swim+.38)-beat*.32+
+     sea.strike*(front?.47:.18)*sea.drift;
    const bell=(timbre.variant-.5)*(front?1:-.77),pulse=timbre.bass;
    const rad=(1.075-.265*crush)*(1-.32*bell+.045*pulse);
    const tall=(.68+.215*crush)*(1+.84*bell-.048*pulse);
@@ -2753,7 +3156,8 @@ function drawAbyss(p){
    const wave=.07*sin(phase*.68)+current+.27*flow,twist=.3*sin(phase*.32)+.18*feel.motif+.34*lens.x;
    const rim=id===1||id===4?p[5]:p[1],crown=id===2?p[4]:p[2],inner=id===2?p[1]:p[3];
    const voice=front?voices.kick:id===1?voices.snap:id===2?voices.air:voices.song;
-   const luma=alpha*(.91+.13*feel.drop+.08*feel.echo+.16*voice);
+   const luma=alpha*(.91+.13*feel.drop+.08*feel.echo+.16*voice+.39*answer)
+     *(front?1-.16*sea.hush:.17+.83*clamp(1.7*gathering)+.42*answer);
    const filament=(line,col,px,a)=>trace(line,col,px*width/(R*size),luma*a);
    ctx.save();
    const cx=x+.11*sin(phase*.27)-camX*proximity,
@@ -2762,6 +3166,7 @@ function drawAbyss(p){
    if(id<3)anchorWorld(2,id,cx+.26*size*sin(lean),cy-.26*size*cos(lean));
    ctx.translate(cx,cy);ctx.rotate(lean);
    ctx.scale(size,size);
+   if(answer>.01)glow(0,-.57,1.29,crown,luma*answer*.91);
    glow(.04,-.26,1.65,rim,luma*(.17+.15*beat+.16*voice));
    glow(-.19,-.21,.81,inner,luma*(.14+.11*mid));
    // Four broad, pleated oral arms, surrounded by hair-fine tentacles.
@@ -2861,7 +3266,8 @@ function drawAbyss(p){
        if(k)line.lineTo(xx,yy);else line.moveTo(xx,yy);
        if(j===0&&k%4===0)dot(xx,yy,(.9+.59*feel.half)/(R*size),p[4],.8*luma)
      }
-     const seam=clamp(1-6*Math.abs(f-focus))*voices.song;
+     const seam=clamp(1-6*Math.abs(f-focus))*voices.song+
+        answer*clamp(1-5*Math.abs(f-answer));
      if(j===0)filament(line,rim,5,.1+.2*voice);
      if(seam>.12&&d<2)filament(line,inner,5,.18*seam);
      filament(line,j<2?p[4]:f<.45?rim:crown,j===0?1.5:.78,j===0?.62:.12+.12*(1-f)+seam*.38)
@@ -2891,6 +3297,27 @@ function drawAbyss(p){
 // The nave advances one bay at a time. Depth and the position of the viewer
 // determine every projected column, window, rib and glancing reflection.
 function drawCathedral(p){
+ const nave=sceneStory(3);
+ const dt=clamp(nave.time-(nave.priorTime??nave.time));
+ nave.priorTime=nave.time;
+ // Twelve panes, arranged by fifths so related chords overlap. Let a chord
+ // cool in the leadwork and leave a trace in the upper vault on later visits.
+ const panes=nave.panes??=new Float32Array(12);
+ const patina=nave.patina??=new Float32Array(12);
+ if(nave.seen!==nave.visits){
+   panes.fill(0);nave.stepAt=null;nave.lastBass=0;nave.seen=nave.visits
+ }
+ for(let j=0;j<12;j++){
+   const key=j*7%12;
+   const isLit=(nave.chord&(1<<key))!==0;
+   const strength=max(isLit?.53+.47*nave.swell:0,key===nave.note?nave.chime:0);
+   panes[j]+= (strength-panes[j])*(1-exp(-dt*(strength>panes[j]?19:1.86)));
+   patina[j]=min(1,patina[j]*exp(-dt*.017)+panes[j]*dt*.33)
+ }
+ if(nave.strike>.2&&nave.strike>(nave.lastBass||0)+.045)nave.stepAt=nave.time;
+ nave.lastBass=nave.strike;
+ const footfall=nave.time-(nave.stepAt??-10);
+ const lifted=nave.drift*lens.amount*(.48*nave.swell+.45*nave.peak+.24*nave.growth);
  const f=feel,tempo=shape.clock,tide=.28*t+.063*tempo;
  const bass=low*.1+hit*.07+.075*f.beat+.21*f.drop+.15*voices.body,
        gleam=.12*high+.075*f.half+.1*f.echo+.21*voices.air;
@@ -2898,11 +3325,11 @@ function drawCathedral(p){
  const [blue,sky,mint,rose,gold,violet]=p;
  // Aim back toward the rose as the viewer moves off the nave's centerline.
  const {variant,axis,drift:glass,bass:pedal,drums,lead,pads,pitch}=timbre;
- const van=.119+.20*(axis-.5)+.03*sin(tide*.43)+.042*f.build-.045*f.drop+.079*lens.y;
+ const van=.119+.20*(axis-.5)+.03*sin(tide*.43)+.042*f.build-.045*f.drop+.079*lens.y+.44*lifted;
  const lateral=.205*(glass-.5)+.046*sin(tide*.32)+.055*motion.curl+.149*lens.x;
  const depth=t*.145+tempo*.099+.41*lens.push,steps=Math.floor(depth),stride=.43;
  const vault=1.47+.74*axis,peakLift=.19*(axis-.5);
- const end=.301+.074*variant+.022*sin(.39*tide)+bass*.026+.049*(lens.push-.5);
+ const end=.311+.074*variant+.022*sin(.39*tide)+bass*.026+.049*(lens.push-.5)+.052*lifted;
  const melody=voices.pitch,spiral=tide*2.34+melody*2.4;
  const fill=(path,c,a)=>{ctx.fillStyle=c;ctx.globalAlpha=clamp(a*inkLight*light);ctx.fill(path)};
  const line=(path,c,n,a)=>trace(path,c,n*stroke,a*light);
@@ -2957,25 +3384,25 @@ function drawCathedral(p){
  ctx.globalCompositeOperation='source-over';fill(ring(0,0,radius*1.045),'#080e22',.65);
  ctx.globalCompositeOperation='lighter';
  for(let j=0;j<5;j++)line(ring(0,0,radius*[.25,.595,.91,.985,1.06][j]),j%2?sky:gold,j===3?1.9:.77,j===2?.34:.72);
- const count=14,delta=tau/count;
+ const count=12,delta=tau/count,paneColor=j=>[sky,mint,rose,violet,gold][j%5];
  const rotation=.19*sin(tide*.63)+.5*f.signature+.2*motion.curl+.37*glass;
  ctx.rotate(rotation);
  for(let j=0;j<count;j++){
-   const angle=j*delta,lit=.5+.5*cos(angle*3-tide*2),c=j%2?rose:sky;
-   const arc=pow(.5+.5*cos(2*angle-spiral),5),bloom=arc*(.24+.56*voices.song+.28*voices.snap)
-     +lead*pow(.5+.5*cos(angle-rotation-pitch*tau),10)*.53;
+   const angle=j*delta,lit=.5+.5*cos(angle*3-tide*2),c=paneColor(j);
+   const arc=pow(.5+.5*cos(2*angle-spiral),5),bloom=arc*(.15+.31*voices.song+.18*voices.snap)
+     +lead*pow(.5+.5*cos(angle-rotation-pitch*tau),10)*.29+panes[j]*.92;
    const aperture=.14+.207*glass,neck=.061+.104*(1-glass);
    const reach=.86+.112*(j%2?variant:1-variant);
    const a=poly(.15*radius,0);a.bezierCurveTo(.33*radius,-aperture*radius,.72*radius,-neck*radius,reach*radius,0);
    a.bezierCurveTo(.72*radius,neck*radius,.33*radius,aperture*radius,.15*radius,0);
-   fill(a,c,.12+.23*lit+.15*bass+.54*bloom);line(a,gold,.79,.41+.34*gleam);
+   fill(a,c,.065+.16*lit+.093*bass+.69*bloom);line(a,gold,.79,.31+.34*gleam+.39*panes[j]);
    const b=poly(.21*radius,0,.54*radius,.069*radius,.8*radius,0,.54*radius,-.069*radius);b.closePath();
    fill(b,j%2?violet:blue,.26+.44*bloom);line(b,mint,.59,.5+.33*bloom);
    if(bloom>.05)glow(.67*radius,0,.29*radius,c,bloom*.55);
    dot(.54*radius,0,.012*radius,gold,.94);
    ctx.rotate(delta*.5);
    const gem=ring(.77*radius,0,.11*radius);
-   fill(gem,violet,.18+.69*gleam+.16*bloom);line(gem,j%2?sky:gold,.87,.69);
+   fill(gem,c,.11+.46*gleam+.16*bloom+(.44+.51*nave.echo)*patina[j]);line(gem,j%2?sky:gold,.87,.69);
    line(poly(.26*radius,0,.66*radius,0),sky,.72,.64);
    dot(.77*radius,0,.029*radius,j%2?gold:mint,.55+lit*.4);
    ctx.rotate(delta*.5)
@@ -2985,6 +3412,26 @@ function drawCathedral(p){
  dot(ox,cy,radius*.044,gold,.88);
  // Tile seams lead to the vanishing point. Ripples break up the reflection.
  const far=foot*end;
+ // The illuminated rosette projects an anamorphic copy onto the paving.
+ // The haze between corresponding panes reveals the paths of the shafts.
+ const floorY=far+.29-.22*lifted, floorX=ox+.18*sin(.73*tide)-.24*lateral;
+ for(let j=0;j<count;j++){
+   const energy=panes[j]*(1-.51*nave.hush);
+   if(energy<.018)continue;
+   const hue=paneColor(j),a=rotation+j*delta,dx=cos(a),dy=sin(a);
+   const x=ox+dx*.62*radius,y=cy+dy*.62*radius;
+   const x2=floorX+.41*dx,y2=floorY+.15*dy;
+   const smoke=ctx.createLinearGradient(x,y,x2,y2);
+   smoke.addColorStop(0,hue+'53');smoke.addColorStop(.42,hue+'20');
+   smoke.addColorStop(.89,hue+'38');smoke.addColorStop(1,hue+'00');
+   fill(poly(x-.025,y,x+.025,y,x2+.083,y2,x2-.083,y2),smoke,.69*energy);
+   line(poly(x,y,x2,y2),hue,1.27,.1*energy);
+   const shard=poly(floorX+.09*dx,floorY+.04*dy,x2-.068*dy,y2+.038*dx,
+     x2+.15*dx,y2+.066*dy,x2+.068*dy,y2-.038*dx);
+   shard.closePath();
+   fill(shard,hue,.22*energy);line(shard,hue,.94,.41*energy);
+   ctx.save();ctx.translate(x2,y2);ctx.scale(1,.35);glow(0,0,.23,hue,.51*energy);ctx.restore()
+ }
  // Glass reflected behind the floor plane ripples down the center aisle.
  const ripples=[84,56,36][detail];
  for(let k=0;k<ripples;k++){
@@ -3033,7 +3480,8 @@ function drawCathedral(p){
      // A moving pool of color travels from the chancel to the near piers.
      // Keep its phase continuous when a new bay enters the frustum.
      const chase=pow(.5+.5*cos(1.63*z+tide*3.32+.47*side),4);
-     const choir=chase*(.31+.64*voices.song+.37*voices.body+.17*pads);
+     const resonant=clamp(1-7*Math.abs(footfall-.28*(1/end-z)));
+     const choir=chase*(.31+.64*voices.song+.37*voices.body+.17*pads)+resonant*.64;
      const accent=(voices.snap+.49*drums)*(.5+.5*cos(phase+spiral));
      const c=sin(phase+f.signature*2)>.32?rose:sky;
      const x=factor*B,X=factor*A;
@@ -3046,6 +3494,19 @@ function drawCathedral(p){
      const cross=new Path2D();cross.moveTo(x,B*shoulder);
      cross.bezierCurveTo(x,-1.02*B,side*.67*A,(-1.6-peakLift)*midpoint,-lateral*A,top*A);
      line(cross,sky,.94,.48*power);
+     const tone=(i+steps+(side+1)*3)%12;
+     const glimmer=panes[tone]*.72+patina[tone]*.37;
+     if(glimmer>.01&&B<2){
+       const fan=new Path2D();
+       for(let k=1;k<=3;k++){
+         const r=A+(B-A)*k*.25;
+         fan.moveTo(factor*r,r*shoulder);
+         fan.bezierCurveTo(factor*r,-1.01*r,apex+side*.42*r,-1.54*r,apex,apexY)
+       }
+       line(fan,paneColor(tone),1.08,glimmer*power*.66);
+       line(rib,paneColor(tone),3.6,.32*glimmer*power);
+       if(side===1)glow(apex,apexY,.17*B,paneColor(tone),glimmer*.52*power)
+     }
      if(detail<2){
        const crown=new Path2D();crown.moveTo(x-side*.065*B,B*shoulder);
        crown.bezierCurveTo(x-side*.065*B,-1.026*B,apex+side*.71*B,-1.41*B,apex,apexY+.083*B);
@@ -3131,6 +3592,10 @@ function drawCathedral(p){
      const capital=poly(x-side*.093*B,-.436*B,x-side*.054*B,-.29*B,x,-.29*B,x+side*.054*B,-.436*B);
      fill(capital,blue,.26*power);line(capital,sky,.82,.42*power);
      glow(baseX,.77*B,.134*B,c,power*.27);
+     if(resonant>.01){
+       glow(baseX,.65*B,.23*B,gold,resonant*power*.61);
+       line(poly(-lateral*B,foot*B,x,foot*B),gold,2.2,resonant*power*.71)
+     }
      line(poly(-lateral*B,foot*B,x,foot*B),violet,.92,.44*power);
      line(poly(-lateral*B,foot*B-.013*B,x,foot*B-.013*B),sky,.61,.25*power);
      line(poly(baseX,.67*B,baseX,.29*B),gold,1.7,.76*power);
@@ -3150,13 +3615,31 @@ function drawCathedral(p){
 // Curved bands are sampled in depth order. Field-aligned rays converge
 // toward a moving zenith, with perspective folds and a diffuse purple crown.
 function drawAurora(p){
- const clock=t*.49+shape.clock*.16,wide=max(2.5,w/(2*R)*1.8),horizon=.42-.044*lens.y+.015*lens.push;
+ const sky=sceneStory(4),age=sky.time,travel=sky.drift*lens.amount;
+ const clock=t*.49+shape.clock*.16,wide=max(2.5,w/(2*R)*1.8);
+ // The sky keeps the last few passes of light. A strike catches the far
+ // summits before its reflection reaches the camera across the lake.
+ const sweeps=sky.sweeps??=[];
+ if(sky.seen!==sky.visits){
+   sweeps.length=0;sky.lastSpark=0;sky.seen=sky.visits
+ }
+ const spark=max(sky.chime,sky.strike);
+ if(spark>.16&&spark>(sky.lastSpark||0)+.033&&
+     (!sweeps.length||age-sweeps[sweeps.length-1].at>.43)){
+   sweeps.push({at:age,x:(sky.note-5.5)*.177,light:Math.sqrt(spark),water:sky.strike})
+ }
+ sky.lastSpark=spark;
+ while(sweeps.length&&age-sweeps[0].at>3.7)sweeps.shift();
+ const corona=clamp(1.21*sky.peak+.38*sky.growth*sky.swell);
+ const tip=travel*(.31*corona+.064*sky.swell);
+ const horizon=.42-.044*lens.y+.015*lens.push+tip;
  const drift=.3*sin(.64*clock)+.52*motion.curl-.11*lens.x;
  const note=voices.pitch-.5,veil=voices.song,seam=voices.snap;
  const lensShift=.12*lens.x, breath=voices.body;
  const inlet=.15-lensShift*.24+.65*(timbre.axis-.5);
  const season=timbre.variant-.5,wind=timbre.drift-.5;
- const power=.91+.12*breath+.11*voices.kick+.1*feel.beat+.22*feel.drop;
+ const power=(.91+.12*breath+.11*voices.kick+.1*feel.beat+.22*feel.drop)
+    *(1-.28*sky.hush-.24*corona);
  const mixHex=(hex,other,f)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*(1-f)+parseInt(other.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');
  const mint=mixHex('#5dffb8',p[2],.62),ice=mixHex('#28e9ed',p[1],.74),
        violet=mixHex('#a058ff',p[5],.52),rose=mixHex('#f575bb',p[3],.48);
@@ -3173,7 +3656,7 @@ function drawAurora(p){
  // The moon slides behind the curtains. Project its terminator as a
  // half-ellipse between the poles to keep the crescent inside the disk.
  const moonX=(timbre.axis*1.9-.92)*min(1,w/(2.9*R))-.21*lensShift;
- const moonY=-.515+.19*wind+.032*sin(clock*.27)-.24*clamp(h/(2*R)-1);
+ const moonY=-.515+.19*wind+.032*sin(clock*.27)-.24*clamp(h/(2*R)-1)+tip;
  const radius=.056+.069*timbre.drift+.008*timbre.pads;
  ctx.save();ctx.translate(moonX,moonY);ctx.rotate(-.52+.72*season);
  glow(0,0,radius*4.8,rose,.18+.16*timbre.pads);
@@ -3200,6 +3683,47 @@ function drawAurora(p){
    ctx.globalCompositeOperation='source-over';fill(plains,p[0],.21)
  }
  ctx.restore();
+ // A wider field of view at a climax exposes the magnetic zenith. Fine rays
+ // share a perspective center, but each ribbon curls at a different altitude.
+ if(corona>.005){
+   const cx=-.23*lens.x+.38*wind+.16*sin(clock*.7);
+   const cy=-.51+.19*tip+.061*sin(.53*clock)-.19*clamp(h/(2*R)-1);
+   const rays=[292,192,128][detail],fiber=[new Path2D(),new Path2D(),new Path2D()];
+   const rim=new Path2D(),filament=new Path2D();
+   glow(cx,cy,.92,violet,.41*corona);
+   ctx.save();ctx.translate(cx,cy);ctx.scale(1,.72);
+   let lastX,lastY,lastU,lastV,g;
+   for(let j=0;j<=rays;j++){
+     const a=tau*j/rays;
+     const r=.61+.18*sin(3*a+.83*clock)+.11*sin(5*a-1.34*clock)+
+       .053*sin(11*a-.93*clock)+.019*sin(33*a+clock);
+     const turn=a+.14*sin(4*a+.62*clock)+.025*sin(13*a+1.13*clock)+.18*clock;
+     const x=cos(turn)*r,y=sin(turn)*r;
+     const u=x*.14,v=y*.14;
+     if(j===0){rim.moveTo(x,y);filament.moveTo(u,v)}
+     else{
+       rim.lineTo(x,y);filament.lineTo(u,v);
+       if(j%3===1){
+         g=ctx.createLinearGradient(u,v,x,y);
+         g.addColorStop(0,violet+'00');g.addColorStop(.24,rose+'28');
+         g.addColorStop(.54,violet+'4d');g.addColorStop(.88,ice+'86');g.addColorStop(1,mint+'00')
+       }
+       const path=new Path2D();path.moveTo(lastU,lastV);path.lineTo(u,v);
+       path.lineTo(x,y);path.lineTo(lastX,lastY);
+       const fringe=.62+.29*sin(14*a+clock*2)+.26*sin(8*a-clock*.53);
+       fill(path,g,corona*(.26+.67*fringe)*(.52+.48*salt(j+6)));
+       const reach=.83+.34*salt(j*14),base=.11+.52*salt(j+86);
+       const jet=fiber[j%3];jet.moveTo(x*base,y*base);
+       jet.lineTo(x*reach,y*reach)
+     }
+     lastX=x;lastY=y;lastU=u;lastV=v
+   }
+   trace(fiber[0],ice,.97/R,corona*.13);
+   trace(fiber[1],rose,1.72/R,corona*.14);
+   trace(fiber[2],p[4],.74/R,corona*(.11+.12*sky.chime));
+   trace(rim,mint,.081,.075*corona);trace(rim,ice,1.17/R,.19*corona);
+   trace(filament,rose,.066,.081*corona);ctx.restore()
+ }
  const strip=(layer)=>{
    const near=layer===0,distant=layer===2;
    const count=(near?[390,294,192]:[264,192,134])[detail];
@@ -3207,7 +3731,7 @@ function drawAurora(p){
    const depth=near?1:distant?.21:.53;
    const lean=drift+(near?.25:-.52)+.32*sin(.7*phase)+.82*wind;
    const converge=.31+.046*lens.push+.28*season;
-   const root=.025-lens.y*.04*depth,span=1+.052*lens.push*depth;
+   const root=.025-lens.y*.04*depth+tip*(.81+.19*depth),span=1+.052*lens.push*depth;
    const strength=(near?1:distant?.29:.72)*power;
    const c=near?mint:distant?p[0]:ice;
    const height=(near?.84:distant?.48:.56)+.17*shape.swell+.14*veil+.055*breath;
@@ -3238,10 +3762,16 @@ function drawAurora(p){
      const z=height*(.79+.32*wisp+.16*sin(.7*u)+.14*high+.29*season+.115*timbre.pads);
      const fold=.5+.5*cos(1.9*u+.34*phase);
      const shine=.5+.5*cos(6*u+1.4*clock);
+     let answer=0;
+     for(const event of sweeps){
+       const dt=age-event.at;
+       const front=Math.abs(x-event.x)-dt*(1.45+.35*depth);
+       answer=max(answer,event.light*clamp(1-3.3*Math.abs(front))*clamp(1-dt*.51))
+     }
      const spark=voices.air*pow(shine,5);
      const top=x+z*dx;
      const shade=(.48+.32*wisp+.22*salt(i+1000*layer)+.09*feel.half)*
-       (.91+.19*(1-fold)+.34*spark+.19*seam*fold);
+       (.91+.19*(1-fold)+.34*spark+.19*seam*fold+.91*answer);
      const fade=clamp(min(a,1-a)*8);
      if(i===0){band.moveTo(x,y)}else{
        band.lineTo(x,y);
@@ -3258,7 +3788,7 @@ function drawAurora(p){
        if(i%2===0){
          const ray=new Path2D(),haze=.45+.45*salt(i*3)+high*.13;
          ray.moveTo(x,y-.01);ray.lineTo(x+dx*z*haze,y-z*haze);
-         trace(ray,grad,(.24+salt(i)*1.3)*(1+motion.width*.35)/R,fade*strength*(.08+.3*salt(i+83)+.36*spark))
+         trace(ray,grad,(.24+salt(i)*1.3)*(1+motion.width*.35)/R,fade*strength*(.08+.3*salt(i+83)+.36*spark+.56*answer))
        }
      }
      if(i%4===1)reflected.push([x,y,z,shade*strength*fade]);
@@ -3296,7 +3826,26 @@ function drawAurora(p){
    ctx.globalCompositeOperation='source-over';
    fill(path,['#040a19','#09122a','#121935'][l],.94);
    ctx.globalCompositeOperation='lighter';trace(edge,l===2?p[2]:p[0],.004,.11+.05*l);
-   if(facets)fill(facets,p[2],.23+.15*timbre.pads)
+   if(facets)fill(facets,p[2],.23+.15*timbre.pads);
+   if(l===2&&sweeps.length){
+     ctx.save();ctx.clip(path);
+     for(const event of sweeps){
+       const dt=age-event.at;
+       const light=event.light*clamp((dt-.08)*4)*clamp(1-.51*dt);
+       if(light<.01)continue;
+       for(const side of [-1,1]){
+         const x=event.x+side*(dt-.08)*1.46;
+         const y=ridge(2,x);
+         glow(x,y-.058,.38,ice,.41*light);
+         if(facets){
+           const g=ctx.createLinearGradient(x-.31,y,x+.31,y);
+           g.addColorStop(0,mint+'00');g.addColorStop(.5,p[4]);g.addColorStop(1,mint+'00');
+           fill(facets,g,.69*light)
+         }
+       }
+     }
+     ctx.restore()
+   }
  }
  const water=new Path2D();water.rect(-wide,horizon,wide*2,3);
  ctx.globalCompositeOperation='source-over';fill(water,'#030818',1);ctx.globalCompositeOperation='lighter';
@@ -3327,6 +3876,20 @@ function drawAurora(p){
    glints.moveTo(x-r,y);glints.lineTo(x+r,y+.001*ripple)
  }
  trace(glints,p[4],1.25/R,.18+.13*timbre.bass+.19*timbre.lead);
+ for(const event of sweeps){
+   const dt=age-event.at;
+   if(event.water<.12||dt<.11||dt>2.68)continue;
+   const z=(dt-.11)/2.57;
+   const wake=new Path2D(),segments=detail===2?31:72;
+   for(let k=0;k<segments;k++){
+     const x=(salt(k*13)-.5)*3.7;
+     const y=horizon+.008+.81*z*z*(1-.18*(x-event.x)**2)+.031*z*salt(k*86);
+     if(y<=horizon)continue;
+     const width=(.071+.13*z)*salt(k*154);
+     wake.moveTo(x,y);wake.lineTo(x+width,y+.003*sin(clock+x*9))
+   }
+   trace(wake,ice,(.8+.91*z)/R,event.water*.37*sin(PI*z))
+ }
  const spans=[6,5,4][detail];
  for(let i=0;i<streams.length;i++){
    const [x,y,z,light]=streams[i];
@@ -3345,7 +3908,9 @@ function drawAurora(p){
 
 // A tilted density wave with two barred spiral arms, spurs and a loosely
 // bound halo. Stars on independent circular orbits slip through the gas.
+
 function drawCosmos(p){
+ const chapter=sceneStory(5);
  const f=feel,clock=t+.33*shape.clock,spin=clock*.127-1.03;
  const {variant,axis,drift,bass,drums,lead,pads,pitch}=timbre;
  // A change in the pitch angle must affect all four populations together:
@@ -3354,7 +3919,12 @@ function drawCosmos(p){
  const winding=j=>wind*field.waves[j>>2]+bar*field.waves[(j>>2)+1];
  const inclination=.44*(axis-.5),armPhase=spin+1.68*(drift-.5);
  // Pan the viewpoint through the stellar halo rather than sliding the disk.
- const orbit=.2*lens.x,advance=lens.push,dolly=.145+.066*advance;
+ // Approach a nursery on the winding arm, then pull back to the whole disk.
+ // The next pass revisits the same clouds a little closer. The bass never
+ // directly drives the camera, only the plasma around newly ignited stars.
+ const passage=.5-.5*cos(.218*chapter.motionTime);
+ const dive=passage*passage*lens.amount*(.77+.23*chapter.growth);
+ const orbit=.2*lens.x+.25*dive,advance=lens.push,dolly=.145+.066*advance+.071*dive;
  const note=voices.pitch-.5,melody=voices.song;
  const roll=-.21+(drift-.5)*1.17+.138*sin(.107*clock)+.24*(f.motif-.5)+.106*lens.x;
  const tilt=max(.155,min(.92,.50+inclination+.127*sin(.135*clock+.27)+.17*(f.signature-.5)+
@@ -3362,7 +3932,7 @@ function drawCosmos(p){
  const up=Math.sqrt(1-tilt*tilt),pulse=.82+.18*voices.body+.125*voices.kick+.1*f.beat+.15*f.drop;
  const breath=1+.017*low+.018*f.beat+.078*f.drop+.075*advance;
  const warp=.029+.074*variant+.018*mid+.046*f.build+.035*motion.curl+.034*melody;
- const brightness=.86+.12*heat+.22*f.echo,strokeScale=1+.4*motion.width;
+ const brightness=(.86+.12*heat+.22*f.echo)*(1-.16*dive),strokeScale=(1+.4*motion.width)/(1+.86*dive);
  const q=detail,scale=min(.99,.60+w/h*.22);
  const colors=['#ffca8a',p[1],p[5],'#9dbeff','#ff608c',p[2],'#fff0d5'];
  let field=drawCosmos.field;
@@ -3401,11 +3971,22 @@ function drawCosmos(p){
    cross.moveTo(x,y-size*.41);cross.lineTo(x,y+size*.41);
    trace(cross,col,.73/R,lux*.63)
  }
- ctx.save();
- const coreX=-.056*lens.x+.116*(.5-drift),coreY=-.039*lens.y+.084*(.5-variant);
+ const nurseryRadius=.64;
+ const nurseryAngle=armPhase+(wind-3.4)*Math.log((nurseryRadius+.105)/1.32)
+   +bar*sin(4.5*nurseryRadius)+.074*sin(14*nurseryRadius);
+ project(nurseryRadius,nurseryAngle,.035);
+ const frontX=x,frontY=y;
+ project(nurseryRadius,nurseryAngle+PI,-.035);
+ const rearX=x,rearY=y;
+ const magnification=scale*breath*(1+2.35*dive);
+ const coreX=-.056*lens.x+.116*(.5-drift)-(frontX*cos(roll)-frontY*sin(roll))*magnification*dive;
+ const coreY=-.039*lens.y+.084*(.5-variant)-(frontX*sin(roll)+frontY*cos(roll))*magnification*dive;
  anchorWorld(5,0,coreX,coreY);
+ anchorWorld(5,1,coreX+magnification*(frontX*cos(roll)-frontY*sin(roll)),coreY+magnification*(frontX*sin(roll)+frontY*cos(roll)));
+ anchorWorld(5,2,coreX+magnification*(rearX*cos(roll)-rearY*sin(roll)),coreY+magnification*(rearX*sin(roll)+rearY*cos(roll)));
+ ctx.save();
  ctx.translate(coreX,coreY);
- ctx.rotate(roll);ctx.scale(scale*breath,scale*breath);
+ ctx.rotate(roll);ctx.scale(magnification,magnification);
  ctx.save();ctx.scale(1,tilt);
  glow(0,0,1.7,p[0],.16);glow(0,0,1.04,p[5],.115);
  glow(0,0,.58,'#ff7b5e',.083*pulse);ctx.restore();
@@ -3499,6 +4080,40 @@ function drawCosmos(p){
    trace(paths[i],colors[i%6],[.74,1.18,1.78][k]/R*strokeScale,
      [.32,.55,.81][k]*(1+.15*q)*brightness*(1+.23*high)*(i%6===0?.62:1))
  }
+ // Scalloped shells of gas around two young clusters. Each note has a
+ // permanent position in the cluster. Returning chords relight those stars.
+ for(let arm=0;arm<2;arm++){
+   const ax=arm?rearX:frontX,ay=arm?rearY:frontY;
+   const light=(arm?.48:.78)+.28*chapter.swell+.34*chapter.peak;
+   const col=arm?p[1]:'#ff6a8f';
+   const size=.13+.064*chapter.growth+.028*chapter.swell+.017*chapter.strike;
+   const spin=nurseryAngle+.12*clock+arm*PI;
+   glow(ax,ay,2.26*size,col,.43*light);
+   const bands=11-3*q,steps=46-8*q;
+   for(let i=0;i<bands;i++){
+     const k=i/bands,edge=new Path2D();
+     const sweep=1.18+.72*sin(i*3.17);
+     for(let j=0;j<=steps;j++){
+       const a=i*2.39996+sweep*j/steps+.15*clock,phi=a+spin;
+       const fold=.72+.22*sin(3*a+.2*clock)+.10*sin(7*a-k)+.054*sin(16*a+.65*clock)+.024*sin(47*a);
+       const r=size*fold*(.75+.65*k);
+       const nx=ax+r*cos(phi),ny=ay+r*(.42+.43*tilt)*sin(phi);
+       if(!j)edge.moveTo(nx,ny);else edge.lineTo(nx,ny)
+     }
+     trace(edge,col,size*.19,light*.11);
+     trace(edge,i%3?col:p[4],.66*strokeScale/R,light*(.21+.21*chapter.peak))
+   }
+   for(let i=0;i<12;i++){
+     const r=size*(.12+.62*((i*.618034)%1));
+     const a=i*2.39996+spin;
+     const starX=ax+r*cos(a),starY=ay+r*sin(a)*(.58+.32*tilt);
+     const sounding=(chapter.chord>>i)&1;
+     const glint=(chapter.note===i?chapter.chime:0)+sounding*(.25+.47*chapter.swell);
+     const sparkle=(.24+.3*chapter.growth)*(.62+.38*sin(clock+i*7));
+     flare(starX,starY,.014+.043*glint,p[4],light*(sparkle+glint))
+   }
+   flare(ax,ay,size*(.36+.19*chapter.strike+.43*chapter.peak),p[2],light)
+ }
  // Keplerian orbits with individual inclination and fading streamers.
  for(let i=0;i<9;i++){
    const r=.27+1.19*field[i*8+4],phase=field[i*8+5];
@@ -3554,7 +4169,7 @@ function drawCosmos(p){
  ctx.restore();
  // Occasionally a nearby moon crosses in front of the more distant light.
  // Its lit edge always faces the galactic center, even in portrait layouts.
- const eclipse=clamp(3.4*(drift-.54));
+ const eclipse=clamp(3.4*(drift-.54))*(1-dive);
  if(eclipse>.002){
    const aspect=min(1.5,w/(2*R)),near=.66+.15*sin(.061*clock);
    const moonX=aspect*near-.15*lens.x;
@@ -3583,16 +4198,20 @@ function drawCosmos(p){
 
 // A shallow cup of silk petals. Each rib follows the same curved surface
 // from root to tip, with a raised midline and a twist that travels outward.
+
 function drawIris(p){
  const {body,kick,song,pitch,air,snap}=voices;
  const {variant,axis,drift,pads,lead,bass}=timbre;
+ const garden=sceneStory(6);
  const time=.71*t+.31*shape.clock,spin=.109*time+.28*sin(.37*time);
- const open=clamp(.39+.21*sin(.61*time)+.28*body+.24*bass+.19*feel.drop+.11*shape.breath);
+ const bud=clamp((1-garden.growth*4.2)*.64+.48*garden.hush-.63*garden.swell);
+ const macro=lens.amount*garden.drift;
+ const open=clamp(.39+.21*sin(.61*time)+.28*body+.24*bass+.19*feel.drop+.11*shape.breath-.49*bud+.27*garden.peak);
  const curl=.12+.34*variant+.23*motion.curl+.17*song;
- const tilt=.41+.23*sin(.34*time)+.31*lens.y+.21*(axis-.5);
+ const tilt=.41+.23*sin(.34*time)+.31*lens.y+.21*(axis-.5)+macro*(.84*bud-.49*garden.swell);
  const ct=cos(tilt),st=sin(tilt),pan=.21*lens.x+.25*cos(.24*time);
- const cx=.041*lens.x,cy=.063*lens.y+.018;
- const scale=(.854+.049*lens.push+.019*kick)*(.54*min(w,h)/R);
+ const cx=.041*lens.x-.17*macro*garden.peak,cy=.063*lens.y+.018+.31*macro*bud;
+ const scale=(.854+.049*lens.push+.019*kick+.31*macro*garden.peak)*(.54*min(w,h)/R);
  const pen=(.82+.33*motion.width)/R;
  const fill=(path,color,a)=>{ctx.globalAlpha=clamp(inkLight*a);ctx.fillStyle=color;ctx.fill(path)};
  const point=(r,a,z)=>{
@@ -3628,26 +4247,34 @@ function drawIris(p){
    const pulse=(.23*time+.32*layer)%1;
    for(let j=0;j<count;j++){
      const a=turn+j*tau/count,phase=.68*time+2.4*j+layer;
-     const reach=length*(1+.055*sin(phase)+.029*sin(phase*2.4));
-     const rise=(.19+.15*layer)*(.96-.8*open)+.079*cos(phase)+.066*lead;
+     // One outer petal at a time separates, turns over in the current
+     // and falls. New tissue grows from the same socket on its return.
+     const age=!layer&&j%4===1?(garden.motionTime/27+(j-1)/12+.091)%1:.5;
+     const fall=clamp((age-.83)/.17),sprout=clamp(age/.089);
+     const born=sprout*sprout*(3-2*sprout);
+     const opacity=clamp(born*6)*clamp((1-fall)*3.5);
+     const reach=length*(1+.055*sin(phase)+.029*sin(phase*2.4))*(1-.37*bud)*born;
+     const rise=(.19+.15*layer)*(.96-.8*open)+.079*cos(phase)+.066*lead+.46*bud;
+     const wind=fall*(.64*cos(a)+.26*sin(fall*7)),drop=fall*(1.22*fall+.36*sin(a));
      const sweep=(layer===1?-.78:1)*curl+.13*sin(.65*phase);
      const rot=.29*sin(.9*phase)+.23*(pitch-.5)*song;
-     const light=.78+.21*sin(2*a-time*.56)+.2*pads;
+     const lit=!layer&&j===garden.note?garden.chime:0;
+     const light=(.78+.21*sin(2*a-time*.56)+.2*pads+.62*lit)*opacity;
      // Parabolic cross-section, lifted edges, and a gentle curl at the tip.
      const petal=new Path2D(),veil=new Path2D(),veins=new Path2D(),spine=new Path2D();
      // Rotate each cross-section once, then sample all its veins.
      for(let i=0;i<=steps;i++){
-       const u=i/steps,arch=sin(PI*u),width=breadth*arch*(.59+.92*u);
-       const theta=a+sweep*u*u+.12*arch*cos(phase),c=cos(theta),s=sin(theta);
-       const spineZ=rise*u*u+.115*arch+.06*u*sin(5*u+phase);
+       const u=i/steps,arch=sin(PI*u),width=breadth*arch*(.59+.92*u)*born*(1-.31*bud)*cos(7*fall);
+       const theta=a+sweep*u*u+.12*arch*cos(phase)+.88*sin(4*fall),c=cos(theta),s=sin(theta);
+       const spineZ=(rise*u*u+.115*arch+.06*u*sin(5*u+phase))*born;
        for(let k=-ribs;k<=ribs;k++){
          const v=k/ribs,side=width*v;
-         const r=.038+u*reach-.022*arch*(1-v*v);
+         const r=.038+u*reach-.022*arch*(1-v*v)*born;
          const z=spineZ+side*(rot+.49*v)+.027*arch*Math.abs(v);
          const x=r*c-side*s,y=r*s+side*c;
          const d=scale/(1-.28*(y*st+z*ct));
          const index=(k+ribs)*stride+i;
-         X[index]=cx+d*(x+pan*z);Y[index]=cy+d*(y*ct-z*st)
+         X[index]=cx+d*(x+pan*z+wind);Y[index]=cy+d*(y*ct-z*st+drop)
        }
      }
      for(let k=0;k<2*ribs;k++){
@@ -3665,19 +4292,51 @@ function drawIris(p){
      const x=xRow[steps],y=yRow[steps];
      if(!layer&&(j===0||j===6))anchorWorld(6,j?2:1,x,y);
      petal.closePath();veil.closePath();
-     const silk=ctx.createLinearGradient(cx,cy,x,y);
+     const silk=ctx.createLinearGradient(X[0],Y[0],x,y);
      silk.addColorStop(0,base+'12');silk.addColorStop(.57,base);
      silk.addColorStop(.83,rim);silk.addColorStop(1,rim+'34');
-     ctx.globalCompositeOperation='source-over';fill(petal,'#06091c',.65);
+     ctx.globalCompositeOperation='source-over';fill(petal,'#06091c',.65*opacity);
      ctx.globalCompositeOperation='lighter';fill(petal,silk,light*(.29+.08*layer));
      fill(veil,silk,light*.21);
      trace(petal,base,.023,light*.09);
      trace(petal,rim,pen*1.39,light*.77);
      trace(veins,rim,pen*.78,light*(.24+.17*song));
      trace(spine,gold,pen*1.18,light*(.43+.31*kick));
+     // Staggered cross-veins join adjacent ribs on the same projected
+     // surface. Light catches each membrane at a different angle.
+     if(detail<2&&layer<2){
+       const cells=new Path2D();
+       for(let k=0;k<2*ribs;k++){
+         const offset=k*stride;
+         for(let i=4+(k%2);i<steps-2;i+=detail?4:3){
+           const start=offset+i,end=start+stride+(k<ribs?-1:1);
+           cells.moveTo(X[start],Y[start]);
+           cells.quadraticCurveTo((X[start+1]+X[end])*.5,(Y[start+1]+Y[end])*.5,X[end],Y[end])
+         }
+       }
+       trace(cells,rim,.67*pen,light*(.19+.19*garden.swell))
+     }
+     // A drop of water lies across two ribs. A dark upper edge, a
+     // refracted highlight below and a tiny white glint give it volume.
+     if(layer<2&&(j+layer)%2===0){
+       const i=Math.round(steps*(.63+.17*sin(j*5.1+layer+.21*time)));
+       const b=center+i+stride*(j%3-1);
+       const dx=X[b],dy=Y[b],radius=(.017+.009*cos(phase*.25+j)+.006*garden.swell)*scale;
+       const bead=new Path2D();
+       bead.arc(dx,dy,radius,0,tau);
+       ctx.globalCompositeOperation='source-over';fill(bead,'#070f28',light*.79);
+       ctx.globalCompositeOperation='lighter';
+       const lens=ctx.createRadialGradient(dx-radius*.27,dy-radius*.4,0,dx,dy,radius);
+       lens.addColorStop(0,gold+'b2');lens.addColorStop(.38,base+'32');
+       lens.addColorStop(.74,rim+'77');lens.addColorStop(1,gold+'d0');
+       fill(bead,lens,.92*light);
+       dot(dx-radius*.24,dy-radius*.42,radius*.21,'#ffffff',light);
+       dot(dx+radius*.21,dy+radius*.7,radius*.16,gold,light);
+       glow(dx,dy,radius*2.9,rim,light*(.27+.61*garden.chime))
+     }
      if(mix.calligraphy){
        const u=(pulse+.06*sin(j*3.6)+1)%1;
-       const i=Math.floor(u*steps),v=u*steps-i,intensity=sin(PI*u)*(.55+.69*snap+.63*song);
+       const i=Math.floor(u*steps),v=u*steps-i,intensity=sin(PI*u)*(.55+.69*snap+.63*song)*opacity;
        const bx=xRow[i]*(1-v)+xRow[i+1]*v,by=yRow[i]*(1-v)+yRow[i+1]*v;
        glow(bx,by,.051,rim,.64*intensity);
        dot(bx,by,.0046+.003*air,gold,intensity)
@@ -3707,7 +4366,9 @@ function drawIris(p){
 
 // The flock circulates through a travelling bend. Each bird holds a place in
 // the turning cross-section of the current, banking as its flight path bends.
+
 function drawStarling(p){
+ const flight=sceneStory(7);
  const {variant,axis,drift,bass,drums,lead,pads,pitch}=timbre;
  const clock=t+.31*shape.clock,pulse=max(voices.kick,drums),body=max(voices.body,bass);
  const song=max(voices.song,lead),air=max(voices.air,voices.snap);
@@ -3720,6 +4381,15 @@ function drawStarling(p){
  const spread=min(.40,.155+.082*pads+.075*body+.115*feel.drop+.039*pulse);
  const sweep=.073+.105*variant,tones=[p[1],p[2],p[5],p[0],p[3],p[4]];
  const ivory='#fff4db',pen=(1+.49*motion.width)/R;
+ // Two families peel apart on opposite sides of an opening in the flock.
+ // As it gains height the flock can bank back on itself in a rising spiral.
+ // Use a continuous clock so no bird moves discontinuously between phrases.
+ const season=flight.motionTime*.297;
+ const hollow=clamp((.5+.5*sin(season-.5))**2*(.81+.34*flight.swell)+.22*flight.peak)*(1-.76*flight.echo);
+ const wheel=clamp((.5-.5*sin(season-.5))**2*(.79+.21*flight.growth+.28*flight.echo+.13*flight.swell));
+ const open=(.38+.13*flight.growth+.069*flight.strike)*hollow;
+ const coil=1.04+.45*flight.growth+.18*flight.peak;
+ const turn=.46*clock+.31*sin(.13*clock);
  let flock=drawStarling.flock;
  if(!flock){
    let key=819717;
@@ -3735,27 +4405,34 @@ function drawStarling(p){
  function position(u,lane,r,orient=false){
    const a=bend*u+phase,sa=sin(a),ca=cos(a),b=a*2+.38*clock;
    const bank=lane+4.42*u-.54*clock+.39*song;
-   const radius=r*spread*(.69+.27*sin(6*u+.8*clock)+.17*ca);
+   const family=cos(lane)>0?1:-1;
+   const radius=r*spread*(.69+.27*sin(6*u+.8*clock)+.17*ca)*(1-.39*hollow-.23*wheel);
    const side=radius*cos(bank),rear=radius*sin(bank);
-   const depthWave=.84*ca+.16*sin(b);
+   const center=u-.16*sin(.41*clock),gap=open*exp(-4.5*center*center);
+   const theta=PI*coil*u+turn+.22*family;
+   const reach=.62+.32*u+.055*sin(7*u+phase)+.024*body;
+   const depthWave=(.84*ca+.16*sin(b))*(1-wheel)+wheel*cos(theta+.88);
    z=depthWave+2.4*rear/(1+.68*Math.abs(rear));
    const view=1/(1-depth*z);
-   const px=span*u+sweep*sin(b)+.09*lens.x*depthWave;
-   const py=lift*sa+.084*cos(b)-.13*climb*(1+ca)+side+.067*lens.y*z;
+   const px=(span*u+sweep*sin(b))*(1-wheel)+wheel*(min(1.46,span*.76)*reach*cos(theta))
+     +.09*lens.x*depthWave+.53*side*wheel*cos(theta)-gap*.29*family*sin(.5*clock);
+   const py=(lift*sa+.084*cos(b)-.13*climb*(1+ca))*(1-wheel)*(1-.62*hollow)
+     +gap*family+wheel*(reach*.73*sin(theta)-.13*u)+side*(1-.355*wheel)+.067*lens.y*z;
    x=px*view;y=py*view;
    if(!orient)return;
-   const dz=-.84*sa+.32*cos(b);
-   const tx=span/bend+2*sweep*cos(b)+px*depth*view*dz;
-   const ty=lift*ca-.168*sin(b)+py*depth*view*dz;
-   angle=Math.atan2(ty,max(.074,tx))
+   // Differentiate the fully projected route, including the backward turn.
+   const homeX=x,homeY=y,homeZ=z;
+   position(u+.004,lane,r);
+   angle=Math.atan2(y-homeY,x-homeX);
+   x=homeX;y=homeY;z=homeZ
  }
  for(let i=0;i<3;i++){
-   position([0,-.47,.47][i],0,0);
+   position([0,-.47,.47][i],i===1?PI:0,0);
    anchorWorld(7,i,x*dx-y*dy,x*dy+y*dx)
  }
  ctx.save();ctx.rotate(roll);
  for(let k=0;k<9;k++){
-   position((k-4)*.215,0,0);
+   position((k-4)*.215,k%2*PI,0);
    glow(x,y,.45+.16*song,k%4===2?p[5]:p[0],(.081+.042*z)*(1+.35*pads))
  }
  // Slipstreams, gently staggered so the flock never traces a single line.
@@ -3780,13 +4457,21 @@ function drawStarling(p){
    const fade=clamp((1-Math.abs(u))*5.4);
    const front=i<near,leader=i<leaders;
    position(u,bird.angle,bird.radius*(leader?1.26:1),true);
+   // The accent travels from the tail to the front as the birds bank,
+   // reflecting the sky in a short wave, like a school of silver fish.
+   let signal=0;
+   for(const wave of waves){
+     const d=1.4*(u+1)-2*wave.r;
+     if(Math.abs(d)<.6)signal=max(signal,wave.power*exp(-24*d*d))
+   }
    const gleam=.5+.5*cos(8*u-2.9*clock+.54*bird.angle);
-   const flap=clock*bird.rate+bird.wing+u*5-.45*gleam*air;
+   const flap=clock*bird.rate+bird.wing+u*5-.45*gleam*air-.53*signal;
    const beat=sin(flap),fold=cos(flap-.56);
    const size=(leader?.068:front?.029:.013)*bird.size*(1+.31*z)*(1+.064*body+.06*pulse);
-   const brightness=(leader?.91:front?.72:.47)*fade*(.73+.20*z+.24*gleam+.48*gleam*air+.20*song);
+   const brightness=(leader?.91:front?.72:.47)*fade*(.73+.20*z+.24*gleam+.48*gleam*air+.20*song+.54*signal)
+     *(front?1:.72+.5*flight.growth+.29*flight.peak);
    const gold=bird.warm||i===0,color=gold?p[4]:p[2],shadow=gold?p[3]:i%3?p[1]:p[5];
-   const a=angle+.12*sin(bird.angle+.65*clock)+.061*beat;
+   const a=angle+.12*sin(bird.angle+.65*clock)+.061*beat+.27*signal;
    if(!front){
      // A single folded silhouette is enough for the distant birds.
      const c=cos(a)*size,s=sin(a)*size,open=.82+.21*fold,lift=.54*beat;
@@ -3818,7 +4503,7 @@ function drawStarling(p){
      const wing=new Path2D();
      wing.moveTo(-.31,0);wing.lineTo(.26,0);wing.lineTo(.16,arm);
      wing.lineTo(sweepBack,tip);wing.lineTo(-.19,.63*arm);wing.closePath();
-     const shine=side<0?.57+.2*beat:.50-.15*beat;
+     const shine=(side<0?.57+.2*beat:.50-.15*beat)+.22*signal+.17*flight.chime*gleam;
      fill(wing,side<0?color:shadow,brightness*shine);
      if(leader){
        const ridge=new Path2D();
@@ -3843,6 +4528,7 @@ function drawStarling(p){
 // An annular eclipse above a sea of dunes. Depth changes both the speed
 // of each ridge and the lift of its contour lines in the foreground.
 function drawMirage(p,coverage=1){
+ const desert=sceneStory(8);
  const {axis,drift,variant,lead,bass,pitch,pads,drums}=timbre;
  const time=t*.67+shape.clock*.21,body=max(bass,voices.body),pulse=max(drums,voices.kick);
  const sustain=max(lead,voices.song),treble=max(voices.air,voices.snap);
@@ -3858,20 +4544,33 @@ function drawMirage(p,coverage=1){
    ctx.globalAlpha=clamp(inkLight*opacity);ctx.fillStyle=c;ctx.fill(path)
  };
  const rim=p[4],fire=p[3],shade=p[5],ice=p[1];
+ // One continuous transit above the dunes. Slow the limb at conjunction,
+ // then let a point of sunlight break through on the far side. Keep the
+ // projected sun independent of the moon so it retains its circular shape.
+ const orbit=.116*desert.motionTime+.60;
+ const offset=cos(orbit),track=-.34+.19*desert.growth;
+ const shift=r*offset*(.43+1.82*offset*offset);
+ const shadowX=sx+shift*cos(track),shadowY=sy+shift*sin(track);
+ const dark=exp(-9*(shift/r)**2);
+ const daylight=1-.77*dark;
+ const diamond=exp(-160*(shift/r+.106)**2);
+ const pearl=exp(-136*(shift/r-.106)**2);
+ const flash=diamond+.65*pearl;
+ const sunlight=.25+.58*daylight+.17*desert.swell;
  anchorWorld(8,0,sx,sy);
  ctx.save();
  ctx.translate(sx,sy);ctx.scale(1,.6);
- glow(0,0,1.83,shade,.34+.13*pads);
- glow(0,(horizon-sy)*1.5,1.37,fire,.54+.21*body);
+ glow(0,0,1.83,shade,(.34+.13*pads)*sunlight);
+ glow(0,(horizon-sy)*1.5,1.37,fire,(.54+.21*body)*daylight);
  ctx.restore();
- glow(sx,sy,2.9*r,fire,.78+.16*sustain);
- glow(sx,sy,1.9*r,rim,.83+.38*pulse);
+ glow(sx,sy,2.9*r,fire,(.78+.16*sustain)*sunlight);
+ glow(sx,sy,1.9*r,rim,(.83+.38*pulse)*sunlight);
  // Pearl-like knots and wisps of the outer corona spiral with the lead.
  const beam=new Path2D(),flare=new Path2D(),pearls=new Path2D();
  for(let i=0;i<286-67*detail;i++){
    const a=i*2.399963+.093*time,b=salt(i),c=cos(a),s=sin(a);
    const fan=.5+.5*cos(a*2+.41*time+wind);
-   const len=r*(.018+(.18+.51*fan+.17*lead+.23*pulse)*b**4*(.68+.32*sin(i+.93*time)));
+   const len=r*(.018+(.13+.43*fan+.17*lead+.23*pulse+.51*dark+.23*desert.peak)*b**4*(.68+.32*sin(i+.93*time)));
    const foot=r*(1+.009*sin(24*a+time));
    const reach=foot+len,curl=r*.19*b*b*sin(6*a-.49*time);
    beam.moveTo(sx+c*foot,sy+s*foot);
@@ -3887,22 +4586,35 @@ function drawMirage(p,coverage=1){
  }
  trace(beam,fire,.012,.051+.049*body);trace(beam,rim,pen*.67,.16+.12*treble);
  trace(flare,rim,.009,.17);trace(pearls,rim,1.7*pen,.84);
- // Grazing light moves along the limb. Leave the center of the disk dark.
- const angle=-.77+.46*time+.57*axis+.24*(pitch-.5)*sustain;
+ // The glint follows the last exposed arc on either side of totality.
+ const angle=track+PI*clamp(.5+shift/(r*.16))+.13*sin(.46*time)+.24*(pitch-.5)*sustain;
  const dx=cos(angle),dy=sin(angle),gx=sx+r*dx,gy=sy+r*dy;
  const edge=new Path2D();edge.arc(sx,sy,r,0,tau);
  trace(edge,fire,r*.35,.18);trace(edge,rim,r*.107,.54);trace(edge,rim,2.8*pen,.79);
- ctx.save();ctx.globalCompositeOperation='source-over';
- const moon=ctx.createRadialGradient(sx-r*.2*dx,sy-r*.2*dy,r*.46,sx,sy,r);
- moon.addColorStop(0,'#040518');moon.addColorStop(.91,'#100e24');moon.addColorStop(1,shade);
- fill(edge,moon,1);
+ ctx.save();ctx.clip(edge);ctx.globalCompositeOperation='source-over';
+ const disk=ctx.createLinearGradient(sx,sy-r,sx,sy+r);
+ disk.addColorStop(0,'#fff5ba');disk.addColorStop(.31,rim);disk.addColorStop(.81,fire);disk.addColorStop(1,shade);
+ fill(edge,disk,.92);
+ const bands=new Path2D();
+ for(let j=0;j<24-5*detail;j++){
+   const y=sy+r*(.88-1.48*salt(j)+.045*sin(j+.31*time));
+   bands.moveTo(sx-r,y);bands.lineTo(sx+r,y)
+ }
+ trace(bands,'#250d22',pen*1.26,.165);
+ const mask=new Path2D();mask.arc(shadowX,shadowY,r*1.034,0,tau);
+ const moon=ctx.createRadialGradient(shadowX,shadowY,r*.67,shadowX,shadowY,r*1.034);
+ moon.addColorStop(0,'#030413');moon.addColorStop(.92,'#0c0c21');moon.addColorStop(1,shade);
+ // The moon is an occluder. Its opacity follows the scene crossfade
+ // even if a quiet passage lowers the brightness of every light source.
+ ctx.fillStyle=moon;ctx.globalAlpha=clamp(coverage);ctx.fill(mask);
  ctx.restore();
- trace(edge,rim,1.15*pen,.92);
+ trace(edge,rim,(1.15+1.21*dark)*pen,.85+.15*dark);
  const hot=new Path2D();hot.arc(sx,sy,r,angle-.52,angle+.52);
  trace(hot,rim,.014,.49);trace(hot,rim,1.8*pen,1);
- glow(gx,gy,r*.75,rim,.66+.65*pulse);glow(gx,gy,.049+.022*treble,rim,1);
+ const spark=.17+.56*daylight+.44*pulse+.91*flash;
+ glow(gx,gy,r*(.75+.86*flash),rim,spark);glow(gx,gy,.049+.022*treble+.051*flash,rim,1);
  ctx.save();ctx.translate(gx,gy);ctx.scale(1,.036);
- glow(0,0,.42+.18*lead,fire,.99);glow(0,0,.22,rim,.94);ctx.restore();
+ glow(0,0,.38+.18*lead+.61*flash,fire,spark);glow(0,0,.22+.28*flash,rim,spark);ctx.restore();
  // Fine, tilted orbits with a distant satellite and a smaller counterweight.
  const path=new Path2D(),tilt=-.36+.16*sin(time*.17)+.23*lens.x;
  for(let i=0;i<2;i++){
@@ -3924,6 +4636,14 @@ function drawMirage(p,coverage=1){
  };
  for(let i=0;i<layers;i++){
    const z=i/(layers-1),depth=z*z,near=.32+.8*z;
+   // Wind fronts run from the horizon toward the viewer on each beat.
+   // A passing shadow follows the eclipse across the ridge crests.
+   let gust=0;
+   for(const wave of waves){
+     const d=1.24*z-wave.r+.08;
+     if(Math.abs(d)<.48)gust=max(gust,wave.power*exp(-42*d*d))
+   }
+   const sunlightHere=1-.66*exp(-10*(shift/r+.31*(.5-z))**2);
    const base=horizon-.012+depth*(.77+.45*tall+.09*lens.push);
    const ridge=new Path2D();
    let band=0;
@@ -3937,7 +4657,7 @@ function drawMirage(p,coverage=1){
      const lift=sin(3*x+wind+.49*time+z*5);
      const y=base+near*undulate(u,z)-(.103*body+.032*feel.drop)*lift*lift
        -(.025+.044*pads)*cos(1.6*x+4.2*z+time*.45)+.013*lead*sin(13*x+z*8+time)
-       -.038*band*(.55+.45*cos(4*x+time+5*z));
+       -.038*band*(.55+.45*cos(4*x+time+5*z))-.033*gust*(.67+.33*cos(x*5+time));
      row[j]=y;
      if(j)ridge.lineTo(x,y);else ridge.moveTo(x,y)
    }
@@ -3958,7 +4678,7 @@ function drawMirage(p,coverage=1){
    fill(ground,shadow,.91*coverage*coverage*coverage);ctx.restore();
    const haze=ctx.createLinearGradient(0,base-.19,0,base+.23);
    haze.addColorStop(0,hue+'b0');haze.addColorStop(.47,hue+'3c');haze.addColorStop(1,hue+'00');
-   fill(ground,haze,.61-.21*z);
+   fill(ground,haze,(.61-.21*z)*sunlightHere);
    const contour=new Path2D(),steps=(detail===2?3:5)+Math.round(z*3);
    for(let k=1;k<=steps;k++){
      const a=k/(steps+1);
@@ -3968,15 +4688,17 @@ function drawMirage(p,coverage=1){
        if(j)contour.lineTo(x,y);else contour.moveTo(x,y)
      }
    }
-   trace(contour,hue,.74*pen,.19+.057*body+.15*band);trace(ridge,hue,.022,.099+.11*band+.079*pulse);
-   trace(ridge,hue,1.37*pen,.77);trace(ridge,z<.48?rim:p[2],.68*pen,.59+.34*treble);
+   trace(contour,hue,.74*pen,(.19+.057*body+.15*band+.18*gust)*sunlightHere);
+   trace(ridge,hue,.022,(.099+.11*band+.079*pulse+.25*gust)*sunlightHere);
+   trace(ridge,hue,1.37*pen,.77*sunlightHere);
+   trace(ridge,z<.48?rim:p[2],.68*pen,(.59+.34*treble+.39*gust)*sunlightHere);
    last.set(row);
    // Points of airborne sand peel away from the lit crests.
    if(mix.stardust)for(let k=0;k<26-7*detail;k++){
      const key=k+83*i,f=(time*(.12+.15*salt(key))+salt(key+31))%1;
      const j=Math.floor(samples*salt(key+97)),x=wide*(2*j/samples-1)+.11*f*f;
-     const y=row[j]-.17*f*f*(.75+.74*treble);
-     const light=sin(f*PI)*(.44+.46*treble+.36*salt(key+51));
+     const y=row[j]-.17*f*f*(.75+.74*treble+.63*gust);
+     const light=sin(f*PI)*(.44+.46*treble+.36*salt(key+51)+.44*gust)*sunlightHere;
      dot(x,y,(.55+1.03*z)*pen,k%4?p[2]:rim,light);
      if(k%8===0)glow(x,y,.03,rim,.6*light)
    }
@@ -4058,14 +4780,19 @@ function moveWorld(dt,node,sens){
  const cue=change||release||memory.pulse;
  if(v.age>(v.recent?19:12)||cue&&v.age>10)goWorld(pickWorld())
 }
+
 function paintWorlds(p){
  const v=voyage,base=inkLight,m=v.fade*v.fade*(3-2*v.fade);
+ const transfer=weave&&v.fade<1&&choreographed(crossingKind(v.from,v.at));
  function layer(i,a){
    if(a<.002)return;
    ctx.save();
-   inkLight=base*a*(1+.62*motion.light)*(weave?1-.64*m*(1-m):1);
+   // Leave space between the two subjects for the shape in transit.
+   const overlap=weave?1-(transfer?1.54:.64)*m*(1-m):1;
+   inkLight=base*a*(1+.62*motion.light)*overlap*(1-.31*sceneStory(i).hush);
    const colors=sceneColors(p,i);
    landscapes[i](colors,a);
+   inkLight*=1-.54*sceneStory(i).hush;
    lightWorld(i,colors);
    playLights(i,colors);
    ctx.restore()
@@ -4074,17 +4801,9 @@ function paintWorlds(p){
  if(m<1)layer(v.from,1-m);
  layer(v.at,m);inkLight=base;strokeTone=1;
  if(m>.002&&m<.998)weaveWorlds(p,base);
- // Leave the central scene legible. Keep the pitched trails and individual
- // sparks delicate and apply the hand overlay only once, even in a fade.
- inkLight=base*.36;drawExpression(p);inkLight=base;drawCrest(p);
- if(waves.length){
-   for(const wave of waves){
-     const r=wave.r,alpha=clamp((1-r/1.52)*wave.power);
-     if(alpha<.025)continue;
-     const ring=new Path2D();ring.arc(0,0,r,0,tau);
-     trace(ring,p[2],.017,alpha*.049);trace(ring,p[4],1.25/R,alpha*.19)
-   }
- }
+ // World hits travel through the subject. Keep the quieter pitch ink and
+ // particles behind the performance overlay, once per frame during a fade.
+ inkLight=base*.19;drawExpression(p);
  inkLight=1;paintHands(p)
 }
 function reflectWorld(){
@@ -4121,6 +4840,7 @@ const ink=[],motes=[];
 const music={};
 function clearStory(keepMemory=false){
  resetVoices();resetEnsemble(keepMemory);
+ if(!keepMemory)resetChapters();
  clockHits=clockPeak=clockElapsed=shape.beats=0;
  if(!keepMemory)resetShape();
  story.reset();
@@ -4307,13 +5027,16 @@ function express(dt,node,sens){
    }
  }
  moveMotes(dt,drive);writeInk(dt,drive);
- if(generative){advanceForm(dt,node,sens);moveWorld(dt,node,sens)}
+ if(generative){
+   advanceForm(dt,node,sens);moveWorld(dt,node,sens);
+   if(inWorld())advanceChapters(dt,node,sens)
+ }
 }
 function drawExpression(p){
  const e=music;
  if(!ink.length&&!motes.length&&!(e.ripple<1.58&&e.power))return;
  ctx.save();
- if(e.ripple<1.58&&e.power){
+ if(!inWorld()&&e.ripple<1.58&&e.power){
    const ring=new Path2D();
    for(let j=0;j<=128;j++){
      const a=j*tau/128,r=e.ripple*(1+.013*sin(8*a+t)+.005*sin(19*a-t));
@@ -4388,7 +5111,7 @@ function paint(){
  }else{
    glow(0,0,R*1.34,p[0],.23+.12*heat);glow(0,0,R*.76,p[1],.10+.09*low)
  }
- const density=look?1+(look.dust-1)*timbre.wash:1;
+ const density=(look?1+(look.dust-1)*timbre.wash:1)*(flying?.53:1);
  for(let index=0;index<(910-detail*195)*(generative?.18+.82*feel.air:1)*density;index++){
    const [x,y,z,o]=dust[index];
    let xx=x*w*.53+sin(o+t*.21)*z*R*.06,yy=y*h*.53+cos(o+t*.19)*z*R*.06;
@@ -8044,25 +8767,6 @@ function followMap(){
    if(v.fade===1)d.transition=null
  }
  return true
-}
-// A sparse three-dimensional spray follows the cadence of the strongest
-// release. The azimuth is shared with the returning theme, with no flash.
-function drawCrest(p){
- const d=direction;
- if(!mix.stardust||!mix.phrases||d.index<0||!activePlan()||!playing)return;
- const s=activePlan().sections[d.index];if(!s)return;const age=d.last-s.start;
- if(s.impact<.85||age<0||age>=2.9||!d.landing)return;
- const intensity=clamp(d.landing*exp(age*.78))*(1-age/2.9)**2;
- const size=[132,90,54][detail],a0=s.orient*PI;
- for(let j=0;j<size;j++){
-   const a=a0+j*2.39996,z=.5+.5*sin(j*1.753),q=.14+.98*z,
-      k=age*q*1.15,turn=a+.7/(k+1),trail=.028+.072*z;
-   const x=(.09+k)*cos(turn),y=(.09+k)*sin(turn)*(.58+.36*z);
-   const streak=new Path2D();streak.moveTo(x,y);
-   streak.lineTo(x-trail*cos(turn),y-trail*sin(turn)*(.58+.36*z));
-   trace(streak,p[j%5+1],(.7+z)/R,.46*intensity);
-   dot(x,y,(.75+1.2*z)/R,p[4],.86*intensity)
- }
 }
 
 function drawTrackPlot(map){

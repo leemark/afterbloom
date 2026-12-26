@@ -106,13 +106,23 @@ In Journey and pinned worlds, `readEnsemble()` runs after `moveVoices()`. With m
 
 `paintWorlds()` gives each active scene its own palette. After a scene writes its projected anchors, `playLights()` attaches the current lead trails and short drum accents to those positions. This happens inside each scene's fade. Keep the two layers independent and use `detail` to trim geometry on slower devices. The existing freeze and reduced-motion checks stop animation updates.
 
+### Visual memory and musical cues
+
+`advanceChapters()` runs after `moveWorld()`. It updates only the visible worlds, including both sides of a transition. `sceneStory(i)` exposes one state object per world. Sound time drives short responses. Integrated drift time drives the slower eclipse, camera pass, flock and petal cycles. Integrating the rate avoids a jump when the slider changes. Energy relative to a recent crest controls quiet passages. A swell or a strong arrival can trigger a single broad peak, with a cooldown between peaks.
+
+The first 32 theme IDs fit in a per-world bit mask. A familiar theme can accelerate growth, bring back the color of earlier panes or bring the flock together. Leaving a world preserves growth, glass color and long motion. Re-entry clears short echoes and stale wake events. A full `clearStory()` or **Reset look** replaces the states. `clearStory(true)` preserves them. The history stays in memory for the performance and never enters a replay ID, audio buffer or export.
+
+For scored playback, `readEnsemble()` builds a 12-bit mask from the active pad, cloud and string notes, using event durations in seconds. The rose window follows the circle of fifths. The most recent melodic pitch controls an extra highlight. For mixed audio, `heardPitches()` reuses the existing FFT and picks up to three strong local maxima when there is a tonal peak. This is a lighting cue. Harmonics can appear alongside fundamentals.
+
 ### World selection and motion
 
 A `?world=` query selects a world by name on load. It accepts any entry in `worldNames`, ignoring case. Unrecognized names leave Journey active. The music fragment and export formats stay independent of this setting.
 
 For scored playback, `followMap()` reads a separate visual route from `journeyRoute(score)`. The score keeps its six original world IDs. Each recorded mix assigns three inner passages to Iris, Mirage and Starling in order of increasing energy. Composed pieces reserve builds, drops and recurring passages for the original route. The selection rotates by seed and movement. A weak map caches the route for the life of the score map. With a local file, `prepareCues()` assigns worlds directly. Live input uses `pickWorld()` and a visited mask.
 
-Iris projects curved ribs onto each petal. Starling uses the tangent of a moving flight path to bank the birds. Mirage samples the existing spectrum along a logarithmic frequency scale. Its opacity also depends on the transition progress so stacked dune silhouettes fade together. Each scene writes three anchors for lighting and transitions.
+Iris projects curved ribs onto each petal. Starling uses the tangent of a moving flight path to bank the birds. Mirage samples the existing spectrum along a logarithmic frequency scale. Its opacity also depends on the transition progress so stacked dune silhouettes fade together. Each scene projects its landmarks into the shared anchor array for lighting and transitions.
+
+In **Flow**, `weaveWorlds()` orders the world IDs and reverses the interpolation parameter for travel in the opposite direction. `crossSubjects()` draws eight specific pairings. These cover Magnetism and Mirage, Mycelium and Cathedral, Abyss and Cathedral, Abyss and Aurora, Cathedral and Aurora, Aurora and Cosmos, Cosmos and Mirage, and Iris and Starling. All other pairs use the existing projected strands. **Crossfade** skips both effects. World renderers handle the beat themselves. Classic, Expressive and Generative keep their existing rings.
 
 ## Conductor and local processing
 
@@ -140,7 +150,7 @@ python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split
 git diff --check
 ```
 
-Run `node tests/worlds.cjs` to check the menu, direct links, reduced motion, navigation, visual routes, lighting and transitions. The test runs the inline script with a mock canvas. Inspect frames in a browser for visual quality.
+Run `node tests/worlds.cjs` to check the menu, direct links, reduced motion, navigation, visual routes, pitch masks, theme returns, reset behavior, all 72 directions and reversals of the eight choreographed pairings. The test runs the inline script with a mock canvas. Inspect frames in a browser for visual quality.
 
 Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and base world coverage across 320 seeds.
 

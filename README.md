@@ -4,12 +4,20 @@
 
 Afterbloom is a browser instrument and audio visualizer. It composes music, remixes recordings, listens to a microphone, or plays a file from your device. Nine animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
 
+## Watch a world change
+
+Phase 20 gives all nine worlds a musical memory. Select a world to stay there through a full passage, or let **Journey** bring you back later. Press **H** to hide the controls.
+
+- [Abyss with Tide](https://leemark.github.io/afterbloom/?world=Abyss#music=17-Tide-27-1) starts underwater. Look past the nearest jellyfish for answering flashes and a ray passing through the shafts of light.
+- [Cathedral with Signal](https://leemark.github.io/afterbloom/?world=Cathedral#music=17-Signal-140014-1) casts the sounding harmony onto the floor. Compare the rose window in the opening passage and when the theme returns at 1:12.
+- [Aurora with Signal](https://leemark.github.io/afterbloom/?world=Aurora#music=17-Signal-140014-1) sends light over the ridges and across the lake. Watch the sky open as the drums land around 1:00.
+
 ## Try the new worlds
 
 Choose a pairing and press **Play music**. The world stays selected until you choose **Journey**. Press **W** for the next world or **Shift + W** to go back.
 
 - [Iris with Hush](https://leemark.github.io/afterbloom/?world=Iris#music=18-Hush-7-1) opens layers of translucent petals with each swell.
-- [Starling with Grove](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) sends a flock of folded birds banking through the percussion.
+- [Starling with Grove](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) sends a flock of folded birds banking through the percussion. To see petals fold into birds, start in Iris and press **W** with **Flow** enabled.
 - [Mirage with Velvet](https://leemark.github.io/afterbloom/?world=Mirage#music=18-Velvet-6-1) traces the spectrum across drifting dunes under an eclipse.
 
 ## Hear the difference
