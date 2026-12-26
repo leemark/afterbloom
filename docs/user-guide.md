@@ -199,7 +199,7 @@ Use **Gesture mappings** to reassign controls or disable effects. Increase **Smo
 | I see the music panel but no sliders | Older replay links use the original instruments. Start a new piece and open **Shape music**. |
 | Music plays but the image is still | Open the sliders and choose **Resume visual**. Afterbloom starts frozen when the device requests reduced motion. Check **Response** too. |
 | Mic or camera will not start | Open the [HTTPS site](https://leemark.github.io/afterbloom/) directly. Check browser and system permissions, choose the right default device and close other apps using it. |
-| Visuals stutter | Press **D** and try **Detail → Balanced** or **Light**. **Adaptive** adjusts detail automatically. |
+| Visuals stutter | Press **D** and leave **Detail** on **Adaptive** for a few seconds. If Light is still too slow, Adaptive can lower the resolution further. |
 | Beats seem late or missed | In Diagnostics, check **AudioWorklet** or **Waveform**. Waveform still detects hits. Use **Retry AudioWorklet** if offered. Adjust **Hit sensitivity**, **Attack** and **Release**. **Reset timing** restores the current profile's attack and release. |
 | A shortcut does nothing | Click the background to move focus away from a control, then try again. Use buttons directly if your browser reserves the key. |
 

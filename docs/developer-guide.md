@@ -174,7 +174,7 @@ Run `node tests/music.cjs` from a trusted checkout to check the three synthesize
 | Test mic denial and cancellation, then a permitted input | The page recovers from denial. A live mic drives the meters without speaker monitoring. Stopping releases the device. |
 | Open **Diagnostics** during playback | Check the active detector, sample rate and hit counter. If Waveform persists, inspect the displayed reason and retry where available. |
 
-**Frame p95** measures intervals between painted frames. **Draw time** measures main-thread work issuing drawing commands. **Hit to draw** starts when the main thread receives a detection and ends just before drawing. It excludes capture, device output and display latency. Compare the same passage and detail level across runs because Adaptive can reduce resolution under load.
+**Frame p95** measures intervals between painted frames. **Draw time** measures main-thread work issuing drawing commands. **Hit to draw** starts when the main thread receives a detection and ends just before drawing. It excludes capture, device output and display latency. Compare the same passage and detail level across runs because Adaptive can reduce resolution under load. After sustained rates below 23 fps at Light detail, Adaptive can lower the canvas pixel budget further. Manual detail settings override this fallback. At low frame rates, scene clocks accept up to half a second per frame. Detector and gesture filters retain an 80 ms limit. Returning to a visible tab resets the frame timestamp.
 
 ## Publish
 

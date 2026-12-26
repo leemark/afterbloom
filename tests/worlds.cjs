@@ -211,4 +211,34 @@ play(`
   }
 `)
 assert.equal(stack,0)
-console.log('Nine worlds, score and spectral cues, visual memory, 72 transitions, reversals, three detail levels and reduced motion OK')
+// Slow display updates must not slow the nine worlds' scene clocks.
+// The detector and gesture filters keep their short steps.
+const pace = setup('?world=Mirage')
+pace(`
+  detail=2;innerWidth=1536;innerHeight=730;devicePixelRatio=1.25;resize()
+  const fullLight=w
+  frames=6;fps=6;meanDraw=4
+  adapt();adapt();adapt()
+  assert(compactRaster && w<fullLight && detail===2)
+  const compactWidth=w
+  paint()
+  for(let i=0;i<16;i++){fps=60;adapt()}
+  assert(!compactRaster && w===fullLight && detail===2)
+  $('quality').value='2';applyQuality(2);fps=4
+  for(let i=0;i<12;i++)adapt()
+  assert(!compactRaster && w===fullLight)
+  playing=true;mode='file';foresight=false
+  ac={sampleRate:48000,currentTime:0}
+  an={fftSize:2048,minDecibels:-100,maxDecibels:-30,
+    getByteFrequencyData(b){b.fill(160)},getFloatTimeDomainData(b){b.fill(0)}}
+  bins=new Uint8Array(1024)
+  const world=sceneStory(8)
+  for(let i=0;i<40;i++)analyse(.08,.25)
+  assert.equal(world.time,10);assert(world.motionTime>8)
+  assert(music.clock<3.21)
+  still=true;analyse(.08,.25);assert.equal(world.time,10)
+  still=false;playing=false;analyse(.08,.25);assert.equal(world.time,10)
+  assert(compactWidth>=900)
+`)
+assert.equal(stack,0)
+console.log('Nine worlds, adaptive raster and slow-frame timing, score and spectral cues, visual memory, 72 transitions, reversals, three detail levels and reduced motion OK')

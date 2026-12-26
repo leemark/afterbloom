@@ -810,9 +810,13 @@ const palettes=[
 ['#3a63f7','#35dded','#93ffde','#ff816e','#ffcb8f','#ac70ff'],
 ['#aa255e','#ff643e','#ffc173','#c465ff','#fff4d6','#ec2977'],
 ['#293b87','#7c92e5','#d7fffc','#9eacfa','#ffffff','#7e82c6']];
-let detail=0;
+let detail=0,compactRaster=false;
 function resize(){
- const d=min(devicePixelRatio||1.0,2100/Math.max(innerWidth,innerHeight),1.8)*[1,.84,.68][detail];
+ const side=max(innerWidth,innerHeight);
+ const density=min(devicePixelRatio||1.0,2100/side,1.8)*[1,.84,.68][detail];
+ // In Adaptive only, reduce the pixel budget if Light still misses frames.
+ // Do not shrink an already small portrait canvas below its Light size.
+ const d=compactRaster?min(density,max(900/side,420/min(innerWidth,innerHeight))):density;
  w=canvas.width=Math.round(innerWidth*d);h=canvas.height=Math.round(innerHeight*d);
  R=min(h*.54,w*.6);dirty=true
 }
@@ -2400,7 +2404,7 @@ function crossSubjects(pair,f,p,phase){
    }
    return
  }
- const n=[54,42,30][detail],steps=[36,29,23][detail];
+ const n=compactRaster?22:[54,42,30][detail],steps=[36,29,23][detail];
  for(let j=0;j<n;j++){
    const d=j/(n-1),v=d*2-1,theta=tau*d,q=j*2.39996323;
    const shade=.5+.5*cos(q),col=p[[1,2,5,3,2,4][j%6]];
@@ -4991,7 +4995,7 @@ function readSpectrum(node,elapsed){
    analysisCount++;analysisSum+=spent;analysisTime=analysisSum/analysisCount;
    if(analysisCount>=90){analysisSum=analysisTime*30;analysisCount=30}
 }
-function express(dt,node,sens){
+function express(dt,node,sens,sceneDt=dt){
  const e=music;
  const amount=depth*min(1.25,sens);
 
@@ -5028,8 +5032,8 @@ function express(dt,node,sens){
  }
  moveMotes(dt,drive);writeInk(dt,drive);
  if(generative){
-   advanceForm(dt,node,sens);moveWorld(dt,node,sens);
-   if(inWorld())advanceChapters(dt,node,sens)
+   advanceForm(dt,node,sens);moveWorld(sceneDt,node,sens);
+   if(inWorld())advanceChapters(sceneDt,node,sens)
  }
 }
 function drawExpression(p){
@@ -5111,7 +5115,7 @@ function paint(){
  }else{
    glow(0,0,R*1.34,p[0],.23+.12*heat);glow(0,0,R*.76,p[1],.10+.09*low)
  }
- const density=(look?1+(look.dust-1)*timbre.wash:1)*(flying?.53:1);
+ const density=(look?1+(look.dust-1)*timbre.wash:1)*(flying?(compactRaster?.22:.53):1);
  for(let index=0;index<(910-detail*195)*(generative?.18+.82*feel.air:1)*density;index++){
    const [x,y,z,o]=dust[index];
    let xx=x*w*.53+sin(o+t*.21)*z*R*.06,yy=y*h*.53+cos(o+t*.19)*z*R*.06;
@@ -8934,9 +8938,9 @@ $('quality').onchange=()=>{
 setProfile('Fluid');
 let statsStart=0,frames=0,drawSum=0,frameIntervals=[],lastPaint=0,fps=0,meanDraw=0,p95=0;
 let slowWindows=0,fastWindows=0,settle=0,previousReport=0;
-function applyQuality(q){
+function applyQuality(q,compact=false){
  slowWindows=fastWindows=0;settle=2;
- if(q!==detail){detail=q;resize()}
+ if(q!==detail||compact!==compactRaster){detail=q;compactRaster=compact;resize()}
 }
 function adapt(){
  if($('quality').value!=='auto'||still||!frames)return;
@@ -8945,7 +8949,8 @@ function adapt(){
  slowWindows=slow?slowWindows+1:0;
  fastWindows=fps>=57&&meanDraw<9?fastWindows+1:0;
  if(slowWindows>=2&&detail<2)applyQuality(detail+1);
- else if(fastWindows>=12&&detail>0)applyQuality(detail-1)
+ else if(detail===2&&!compactRaster&&slowWindows>=3&&fps<23)applyQuality(2,true);
+ else if(fastWindows>=12&&detail>0)applyQuality(compactRaster?2:detail-1)
 }
 function report(){
  updateMusicPanel();
@@ -8958,7 +8963,7 @@ function report(){
  $('rate').textContent=ac?+(ac.sampleRate/1000).toFixed(2)+' kHz':'—';
  $('latency').textContent=!stream?'Mic off':Number.isFinite(latency)?(latency*1000).toFixed(1)+' ms':'Unknown';
  $('queue').textContent=lastWait===null||still?'—':lastWait.toFixed(1)+' ms';
- $('resolution').textContent=['Full','Balanced','Light'][detail]+' · '+w+' × '+h+' · 2,048-sample spectrum';
+ $('resolution').textContent=(compactRaster?'Light (adaptive)':['Full','Balanced','Light'][detail])+' · '+w+' × '+h+' · 2,048-sample spectrum';
 }
 function stats(ms,drawTime){
  if(!statsStart)statsStart=ms;
@@ -8975,14 +8980,14 @@ function stats(ms,drawTime){
  if(!$('diagnostics').hidden&&ms-previousReport>=240){previousReport=ms;report()}
 }
 document.addEventListener('visibilitychange',()=>{
- statsStart=lastPaint=frames=drawSum=0;frameIntervals.length=0;impulse=0;
+ prev=0;statsStart=lastPaint=frames=drawSum=0;frameIntervals.length=0;impulse=0;
  if(ac)recentAudio=ac.currentTime;
  if(document.hidden){breakBar();clearStory(true)}
 });
 function follow(value,target,dt,rise,fall){
  return value+(target-value)*(-Math.expm1(-1000*dt/(target>value?rise:fall)))
 }
-function analyse(dt){
+function analyse(dt,sceneDt=dt){
  let bass=0,m=0,hi=0;
  const sens=+$('gain').value;
  if(playing){
@@ -9009,7 +9014,7 @@ function analyse(dt){
  high=follow(high,hi,dt,attack*.7,release*.68);
  heat=follow(heat,(low+mid+high)/3,dt,550+attack*3,900+release);
  if(playing&&impulse){shape.beats++;clockHits++;clockPeak=max(clockPeak,impulse)}
- if(expressive)express(dt,playing?(micAnalyser||an):null,sens);
+ if(expressive)express(dt,playing?(micAnalyser||an):null,sens,sceneDt);
  else if(playing){
    clockElapsed+=dt;
    if(clockElapsed>=1/30-.0002){
@@ -9343,7 +9348,10 @@ if(initialWorld){
 
 function loop(ms){
  requestAnimationFrame(loop);
- const dt=min(.08,(ms-prev)/1000);prev=ms;
+ // Limit the step for the detector and gesture filters independently of
+ // scene time. Ignore long gaps when a suspended tab becomes visible.
+ const elapsed=prev?max(0,(ms-prev)/1000):1/60;prev=ms;
+ const dt=min(.08,elapsed),sceneDt=min(.5,elapsed);
  if(playing&&performing()){
    advanceMusic();
    if(ms-lastMusicUI>=48){lastMusicUI=ms;musicUI()}
@@ -9352,10 +9360,10 @@ function loop(ms){
  if(playing&&fileVisible()&&trackJob&&ms-lastMapUI>=65){
    lastMapUI=ms;refreshMap()
  }
- if(!still||playing||dirty)analyse(dt);
+ if(!still||playing||dirty)analyse(dt,sceneDt);
  if(!still){
    if(activeCam)advanceHands(dt,performance.now());
-   t+=dt*Number($('speed').value)*(.75+.46*heat)*(1+.96*motion.drift)*worldPace()
+   t+=(inWorld()?min(sceneDt,.2):dt)*Number($('speed').value)*(.75+.46*heat)*(1+.96*motion.drift)*worldPace()
  }
  const now=performance.now();
  if(!$('diagnostics').hidden){
