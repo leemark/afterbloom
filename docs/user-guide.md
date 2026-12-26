@@ -138,7 +138,7 @@ To return to generated music from either source, press **S** and select a mood.
 
 The first menu controls **what you see**. It works with all three sound sources.
 
-- **Journey** moves among Magnetism, Mycelium, Abyss, Cathedral, Aurora and Cosmos. Use the arrows to explore. Select a world by name to stay there, then choose **Journey** to travel again.
+- **Journey** moves among Magnetism, Mycelium, Abyss, Cathedral, Aurora, Cosmos, Iris, Starling and Mirage. Use the arrows to explore. Select a world by name to stay there, then choose **Journey** to travel again.
 - **Classic** follows bass, mids, highs and hits. **Expressive** adds pitch trails, sparks, swells and color changes. **Generative** evolves the geometry across longer passages. Use **Hold form** and **Next form** under the sliders icon to direct it.
 
 In **Journey**, a new piece can open in a different world even in the same mood. Its opening world returns at Homecoming. Select a single world or use **Hold** to watch that place change with the music.
@@ -151,6 +151,11 @@ In **Journey**, a new piece can open in a different world even in the same mood.
 | Cathedral | Notes light the pipes beside the rose window. Reflections ripple along the aisle. |
 | Aurora | Moonlight breaks into moving glints on the water beneath the curtains of light. |
 | Cosmos | Some galaxies face you. Others tilt nearly edge-on, revealing polar jets. |
+| [Iris](https://leemark.github.io/afterbloom/?world=Iris#music=18-Hush-7-1) | Bass opens the petals. Sustained notes curl their edges, and percussion lights the pollen. |
+| [Starling](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) | Bass spreads the flock, the melody steers it and percussion catches the folds of the wings. |
+| [Mirage](https://leemark.github.io/afterbloom/?world=Mirage#music=18-Velvet-6-1) | The dunes follow the spectrum from bass at the horizon to treble in the foreground. Listen for accents that brighten the eclipse. |
+
+The three links open a world with a suggested mix. Press **Play music** to start. Keep the world selected and switch moods to try a different pairing. **Copy link** in the music panel shares the music. To include the world, insert `?world=Iris`, `?world=Starling` or `?world=Mirage` immediately before `#music=`.
 
 With **Follow musical structure** on, generated notes trigger small trails and drum sparks in the worlds. The controls for pitched trails and sparks also affect these accents. Files and the microphone use the sound you play to drive the scene. No additional setup is needed.
 

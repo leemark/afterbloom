@@ -109,7 +109,7 @@ Energy controls drum activity and intensity. Complexity changes note density. Un
 
 The number in a link selects an audio engine. New links use **17**. The visual changes from roadmap item 19 share the same release. A replay preserves the notes and sound design. The frame clock, detail settings and gestures can change how it looks.
 
-`route17()` runs once after the score has been assembled. It combines a mood constant with the sound seed to distinguish the instruments, then chooses worlds using the piece seed and the section roles. Prelude and Homecoming share the same opening world. The renderer carries the preceding movement’s sound seed into its warmup.
+`route17()` runs once after the score has been assembled. It combines a mood constant with the sound seed to distinguish the instruments, then chooses worlds using the piece seed and the section roles. Prelude and Homecoming share the same opening world. During playback, `journeyRoute()` can show Iris, Starling or Mirage on inner passages without changing the stored score or sound seed. The renderer carries the preceding movement’s sound seed into its warmup.
 
 `makeSynth15()` keeps a note's voicing for its whole lifetime. In version 17 the movement seed changes the string detuning, piano attack, pluck damping, bass overtones and drum tone. It also enables `makeAir17()` for the stereo mix and the Pads stem. This second synthesizer has its own random sequence. It receives all the same timestamped events, including lead notes when rendering Pads alone.
 

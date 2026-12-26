@@ -106,6 +106,14 @@ In Journey and pinned worlds, `readEnsemble()` runs after `moveVoices()`. With m
 
 `paintWorlds()` gives each active scene its own palette. After a scene writes its projected anchors, `playLights()` attaches the current lead trails and short drum accents to those positions. This happens inside each scene's fade. Keep the two layers independent and use `detail` to trim geometry on slower devices. The existing freeze and reduced-motion checks stop animation updates.
 
+### World selection and motion
+
+A `?world=` query selects a world by name on load. It accepts any entry in `worldNames`, ignoring case. Unrecognized names leave Journey active. The music fragment and export formats stay independent of this setting.
+
+For scored playback, `followMap()` reads a separate visual route from `journeyRoute(score)`. The score keeps its six original world IDs. Each recorded mix assigns three inner passages to Iris, Mirage and Starling in order of increasing energy. Composed pieces reserve builds, drops and recurring passages for the original route. The selection rotates by seed and movement. A weak map caches the route for the life of the score map. With a local file, `prepareCues()` assigns worlds directly. Live input uses `pickWorld()` and a visited mask.
+
+Iris projects curved ribs onto each petal. Starling uses the tangent of a moving flight path to bank the birds. Mirage samples the existing spectrum along a logarithmic frequency scale. Its opacity also depends on the transition progress so stacked dune silhouettes fade together. Each scene writes three anchors for lighting and transitions.
+
 ## Conductor and local processing
 
 **Test tracker** passes an embedded photo through the tracker without requesting camera permission. **Start camera** requests video only. `launchTracker()` starts a worker that inflates the embedded SDK, loader, WebAssembly and model with `DecompressionStream`. MediaPipe Hand Landmarker detects up to two hands. A GPU failure triggers a CPU retry.
@@ -118,7 +126,7 @@ The final `#licenses` block records asset sources and notices. Keep it with the 
 
 ## Change the app safely
 
-- **Add a world.** Register its label and renderer in matching positions in `worldNames`, `landscapes` and the visual selector. Check the six-entry arrays and loops in `anchors`, `stepWorld()`, `pickWorld()`, `prepareCues()`, `route17()`, `playLights()`, `compose15()` and the legacy `makeMovement()`. Preserve the existing world numbers for shared links. The visited mask uses `63` for six worlds. Inspect `strandPoint()` and `anchorWorld()` for transition geometry. Test manual travel, Journey, hold and recurring sections.
+- **Add a world.** Append its label and renderer to `worldNames`, `landscapes` and the visual selector. Preserve existing IDs. The visited mask and anchor storage follow the registry length. Update the site counts in `lightWorld()`, palette offsets in `sceneColors()`, note paths in `playLights()` and transition geometry in `strandPoint()`. Add weights in `pickWorld()` and `prepareCues()`, a form mapping for files and a role in `journeyRoute()`. Update the world tests and check portrait rendering.
 - **Add a reactive feature.** Reuse `bins` or the existing story summaries. Keep onset processing small. Update the relevant reset path, settings, diagnostics and reduced-motion behavior. Check a quiet input as well as dense music.
 - **Change a worker.** Several workers and the worklet are assembled with `Function.toString()`. They cannot see variables in the document scope. Include helpers in the generated source or pass data explicitly. A syntax check of the outer script alone cannot catch missing worker dependencies.
 - **Change source switching.** Preserve the `pending` sequence check, `trackJob` identity, `performance14` identity and `activeCam` checks. An earlier decode, render, or permission result can arrive after the user switches sources. Stop obsolete tracks and nodes and release object URLs.
@@ -132,7 +140,9 @@ python3 -c 'from pathlib import Path; print(Path("index.html").read_text().split
 git diff --check
 ```
 
-Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and world coverage across 320 seeds.
+Run `node tests/worlds.cjs` to check the menu, direct links, reduced motion, navigation, visual routes, lighting and transitions. The test runs the inline script with a mock canvas. Inspect frames in a browser for visual quality.
+
+Run `node tests/sessions.cjs` to verify recorded mood links, MP3 files in `audio/`, passage choices, clip retention and base world coverage across 320 seeds.
 
 With FFmpeg on your path, run `node tests/transitions.cjs` to check the stereo signal at passage changes, movement changes in both directions and WAV loop boundaries. The test also checks edits during a fade and cuts at the end of a recording.
 

@@ -481,7 +481,7 @@ body:has(#composer:not([hidden])) #timeline{visibility:hidden}
 <canvas aria-label="Animated light, particles and landscapes responding to sound"></canvas>
 <header><div><h1>Afterbloom</h1><small id="info" aria-live="polite">Generative music · 80 BPM</small><span id="liveLevel" aria-hidden="true" hidden><i id="inputBar"></i></span></div>
 <div class="sound">
-<select id="visualMode" aria-label="Visual mode" title="Visual mode (M) · Change world (W)"><option selected>Journey</option><optgroup label="Worlds"><option>Magnetism</option><option>Mycelium</option><option>Abyss</option><option>Cathedral</option><option>Aurora</option><option>Cosmos</option></optgroup><optgroup label="Original modes"><option>Generative</option><option>Expressive</option><option>Classic</option></optgroup></select>
+<select id="visualMode" aria-label="Visual mode" title="Visual mode (M) · Change world (W)"><option selected>Journey</option><optgroup label="Worlds"><option>Magnetism</option><option>Mycelium</option><option>Abyss</option><option>Cathedral</option><option>Aurora</option><option>Cosmos</option><option>Iris</option><option>Starling</option><option>Mirage</option></optgroup><optgroup label="Original modes"><option>Generative</option><option>Expressive</option><option>Classic</option></optgroup></select>
 <select id="profile" aria-label="Response profile" title="Response profile · keys 1, 2, 3">
 <option>Percussive</option><option selected>Fluid</option><option>Ethereal</option></select>
 <button id="handBtn" aria-label="Invisible Conductor" title="Invisible Conductor (G)" aria-expanded="false" aria-controls="conduct"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8l2-3a1.6 1.6 0 0 1 2.6 2L18 21q-1 1-3 1h-4q-3 0-5-3l-4-7a1.6 1.6 0 0 1 2.6-2L6 12Z"/></svg><span id="handTitle">Conductor</span></button>
@@ -1879,12 +1879,12 @@ function worldPalette(p,look,amt){
    return hex
  })
 }
-// Reuse the projected poles, crowns, windows, curtains and galactic core.
+// Reuse the projected features of the scene as sites for mood lighting.
 // During a dissolve each effect stays attached to its own moving subject.
 function lightWorld(scene,p){
  const {look,wash,phase,bass,drums,lead,pads,drift,pitch}=timbre;
  if(!look||wash<.002)return;
- const sites=anchors[scene],count=[2,3,3,1,3,1][scene];
+ const sites=anchors[scene],count=[2,3,3,1,3,1,3,3,3][scene];
  const clock=phase+.51*drift,accent=mix.phrases?pads:0;
  const sparkle=mix.stardust?drums:0;
  if(look===worldLooks.Grove){
@@ -2053,7 +2053,7 @@ function sceneColors(p,i){
  // neutral, and let the foreground highlights move less than the shadows.
  if(!mix.chromaShift)return p;
  const strength=[1,.60,.26][$('color').selectedIndex]??1;
- const degrees=timbre.hue+[8,-12,-7,13,-6,21][i]*timbre.pads;
+ const degrees=timbre.hue+[8,-12,-7,13,-6,21,-16,10,17][i]*timbre.pads;
  const shifted=tintPalette(p,degrees*strength*PI/(180*2.9));
  shifted[4]=p[4];return shifted
 }
@@ -2076,6 +2076,19 @@ function playLights(scene,p){
    if(scene===4){
      const x=sin(q)*min(w/(2*R)*.87,1.08)+pan*.16;
      return [x,-.05-.62*u+.11*cos(q)-age*.035]
+   }
+   if(scene===6){
+     const r=(.14+.46*u+.055*age)*(.93+.08*cos(7*q));
+     return [a.x+r*cos(q),a.y+r*sin(q)]
+   }
+   if(scene===7){
+     const x=clamp(.5+.33*pan+.28*sin(q)+.075*age),side=points[x<.5?1:2];
+     const f=Math.abs(2*x-1);
+     return [a.x+(side.x-a.x)*f+.07*cos(q),a.y+(side.y-a.y)*f+.19*(.5-u)+.07*sin(q)]
+   }
+   if(scene===8){
+     const r=.32+.26*u+.04*age;
+     return [a.x+cos(q)*r,a.y+sin(q)*r*.81]
    }
    const r=(scene===3?.232:.44)+u*(scene===3?.13:.49)+age*.044;
    const x=r*cos(q),y=r*sin(q);
@@ -2188,7 +2201,11 @@ function resetTravel(){
 }
 // Each scene supplies the live projected positions of its most distinctive
 // shapes. A family of strands travels between those positions during a change.
-const anchors=Array.from({length:6},()=>Array.from({length:3},()=>({x:0,y:0})));
+// IDs 0–5 are also used in saved movement maps. Append new worlds here.
+const worldNames=['Magnetism','Mycelium','Abyss','Cathedral','Aurora','Cosmos','Iris','Starling','Mirage'];
+const landscapes=[drawMagnetism,drawMycelium,drawAbyss,drawCathedral,drawAurora,drawCosmos,drawIris,drawStarling,drawMirage];
+const allWorlds=(1<<worldNames.length)-1;
+const anchors=Array.from({length:worldNames.length},()=>Array.from({length:3},()=>({x:0,y:0})));
 function anchorWorld(world,point,x,y){
  const dest=anchors[world][point];dest.x=x;dest.y=y
 }
@@ -2216,6 +2233,19 @@ function strandPoint(scene,j,u,phase,out){
    const ax=f<1?a0.x+(b.x-a0.x)*f:b.x+(c.x-b.x)*(f-1);
    const ay=f<1?a0.y+(b.y-a0.y)*f:b.y+(c.y-b.y)*(f-1);
    x=ax*(1-.22*u)+u*.09*sin(phase);y=ay-u*(.27+.62*d)+.027*sin(9*v+phase)
+ }else if(scene===6){
+   const c=center[0],turn=Math.atan2(center[1].y-c.y,center[1].x-c.x);
+   const ang=turn+tau*(j%12)/12+.32*sin(PI*u)*(v-.5)+.31*u;
+   const r=u*(.45+.37*d);
+   x=c.x+r*cos(ang);y=c.y+.93*r*sin(ang)
+ }else if(scene===7){
+   const l=center[1],c=center[0],r=center[2],f=2*u-1,arc=sin(PI*u);
+   x=c.x+.5*f*(r.x-l.x)+.5*f*f*(l.x+r.x-2*c.x)+.14*arc*sin(a+u*5);
+   y=c.y+.5*f*(r.y-l.y)+.5*f*f*(l.y+r.y-2*c.y)+.16*arc*cos(a+u*5)
+ }else if(scene===8){
+   const c=center[0],foot=center[1+j%2],arc=sin(PI*u);
+   x=(c.x+.27*cos(a))*(1-u)+foot.x*u+.48*(v-.5)*u+.24*arc*cos(a);
+   y=(c.y+.27*sin(a))*(1-u)+foot.y*u+.09*arc*sin(a+u*5)
  }else{
    const c=center[0],r=(.36+.96*d)*u,ang=3.55*r+.54*phase+PI*(j%2)+.42*(v-.5);
    x=c.x+r*cos(ang);y=c.y+.42*r*sin(ang)-.25*r*cos(ang)
@@ -3551,10 +3581,410 @@ function drawCosmos(p){
  }
 }
 
+// A shallow cup of silk petals. Each rib follows the same curved surface
+// from root to tip, with a raised midline and a twist that travels outward.
+function drawIris(p){
+ const {body,kick,song,pitch,air,snap}=voices;
+ const {variant,axis,drift,pads,lead,bass}=timbre;
+ const time=.71*t+.31*shape.clock,spin=.109*time+.28*sin(.37*time);
+ const open=clamp(.39+.21*sin(.61*time)+.28*body+.24*bass+.19*feel.drop+.11*shape.breath);
+ const curl=.12+.34*variant+.23*motion.curl+.17*song;
+ const tilt=.41+.23*sin(.34*time)+.31*lens.y+.21*(axis-.5);
+ const ct=cos(tilt),st=sin(tilt),pan=.21*lens.x+.25*cos(.24*time);
+ const cx=.041*lens.x,cy=.063*lens.y+.018;
+ const scale=(.854+.049*lens.push+.019*kick)*(.54*min(w,h)/R);
+ const pen=(.82+.33*motion.width)/R;
+ const fill=(path,color,a)=>{ctx.globalAlpha=clamp(inkLight*a);ctx.fillStyle=color;ctx.fill(path)};
+ const point=(r,a,z)=>{
+   const y=r*sin(a),d=scale/(1-.28*(y*st+z*ct));
+   return [cx+d*(r*cos(a)+pan*z),cy+d*(y*ct-z*st)]
+ };
+ const gold=p[4];
+ anchorWorld(6,0,cx,cy);
+ glow(cx,cy,1.09,p[5],.19+.14*pads);
+ // Fine, wind-blown pollen leaves the rim in loose spirals.
+ if(mix.stardust){
+   const n=[185,129,80][detail];
+   for(let i=0;i<n;i++){
+     const u=(i*.618034+time*(.047+.019*sin(i)))%1;
+     const a=i*2.399963+.14*time+u*.65;
+     const [x,y]=point(.51+u*(.87+.31*sin(13*i)),a,.2*cos(a*4+u*5)+.3*u);
+     const light=sin(PI*u)*(.53+.40*sin(i*1.4+time*2));
+     const col=i%3===0?gold:p[2];
+     if(i%6===0)glow(x,y,.033,col,light*(.54+air));
+     dot(x,y,(1.1+.67*sin(i)+air)/R,col,light*(.68+.53*air))
+   }
+ }
+ const steps=[24,18,13][detail],ribs=[5,4,3][detail];
+ const stride=steps+1,center=ribs*stride;
+ const X=new Float32Array((ribs*2+1)*stride),Y=new Float32Array(X.length);
+ const xRow=X.subarray(center,center+stride),yRow=Y.subarray(center,center+stride);
+ for(let layer=0;layer<3;layer++){
+   const count=[12,9,7][layer];
+   const turn=spin+[0,.38*sin(.43*time)+.18,.56*cos(.35*time)][layer];
+   const base=[p[0],p[5],p[3]][layer],rim=[p[1],p[2],gold][layer];
+   const length=[.935,.746,.496][layer]*(.82+.23*open);
+   const breadth=[.171,.218,.184][layer]*(.83+.37*drift+.12*body);
+   const pulse=(.23*time+.32*layer)%1;
+   for(let j=0;j<count;j++){
+     const a=turn+j*tau/count,phase=.68*time+2.4*j+layer;
+     const reach=length*(1+.055*sin(phase)+.029*sin(phase*2.4));
+     const rise=(.19+.15*layer)*(.96-.8*open)+.079*cos(phase)+.066*lead;
+     const sweep=(layer===1?-.78:1)*curl+.13*sin(.65*phase);
+     const rot=.29*sin(.9*phase)+.23*(pitch-.5)*song;
+     const light=.78+.21*sin(2*a-time*.56)+.2*pads;
+     // Parabolic cross-section, lifted edges, and a gentle curl at the tip.
+     const petal=new Path2D(),veil=new Path2D(),veins=new Path2D(),spine=new Path2D();
+     // Rotate each cross-section once, then sample all its veins.
+     for(let i=0;i<=steps;i++){
+       const u=i/steps,arch=sin(PI*u),width=breadth*arch*(.59+.92*u);
+       const theta=a+sweep*u*u+.12*arch*cos(phase),c=cos(theta),s=sin(theta);
+       const spineZ=rise*u*u+.115*arch+.06*u*sin(5*u+phase);
+       for(let k=-ribs;k<=ribs;k++){
+         const v=k/ribs,side=width*v;
+         const r=.038+u*reach-.022*arch*(1-v*v);
+         const z=spineZ+side*(rot+.49*v)+.027*arch*Math.abs(v);
+         const x=r*c-side*s,y=r*s+side*c;
+         const d=scale/(1-.28*(y*st+z*ct));
+         const index=(k+ribs)*stride+i;
+         X[index]=cx+d*(x+pan*z);Y[index]=cy+d*(y*ct-z*st)
+       }
+     }
+     for(let k=0;k<2*ribs;k++){
+       const path=k===0?petal:k===ribs?spine:veins;
+       const offset=k*stride;
+       path.moveTo(X[offset],Y[offset]);
+       for(let i=1;i<=steps;i++)path.lineTo(X[offset+i],Y[offset+i])
+     }
+     veil.moveTo(X[0],Y[0]);
+     for(let i=1;i<=steps;i++)veil.lineTo(X[i],Y[i]);
+     for(let i=steps;i>=0;i--){
+       const index=2*center+i;
+       petal.lineTo(X[index],Y[index]);veil.lineTo(xRow[i],yRow[i])
+     }
+     const x=xRow[steps],y=yRow[steps];
+     if(!layer&&(j===0||j===6))anchorWorld(6,j?2:1,x,y);
+     petal.closePath();veil.closePath();
+     const silk=ctx.createLinearGradient(cx,cy,x,y);
+     silk.addColorStop(0,base+'12');silk.addColorStop(.57,base);
+     silk.addColorStop(.83,rim);silk.addColorStop(1,rim+'34');
+     ctx.globalCompositeOperation='source-over';fill(petal,'#06091c',.65);
+     ctx.globalCompositeOperation='lighter';fill(petal,silk,light*(.29+.08*layer));
+     fill(veil,silk,light*.21);
+     trace(petal,base,.023,light*.09);
+     trace(petal,rim,pen*1.39,light*.77);
+     trace(veins,rim,pen*.78,light*(.24+.17*song));
+     trace(spine,gold,pen*1.18,light*(.43+.31*kick));
+     if(mix.calligraphy){
+       const u=(pulse+.06*sin(j*3.6)+1)%1;
+       const i=Math.floor(u*steps),v=u*steps-i,intensity=sin(PI*u)*(.55+.69*snap+.63*song);
+       const bx=xRow[i]*(1-v)+xRow[i+1]*v,by=yRow[i]*(1-v)+yRow[i+1]*v;
+       glow(bx,by,.051,rim,.64*intensity);
+       dot(bx,by,.0046+.003*air,gold,intensity)
+     }
+     glow(x,y,.072,rim,light*(.29+.44*air));
+     dot(x,y,.004+.005*snap,gold,light*.93)
+   }
+ }
+ // A whorl of curved filaments carries the high-frequency transients.
+ const stems=new Path2D(),pollen=new Path2D(),count=[42,34,25][detail];
+ for(let i=0;i<count;i++){
+   const a=2.399963*i+.42*spin,rad=Math.sqrt((i+.6)/count);
+   const r=rad*(.217+.043*open+.038*song+.027*snap);
+   const z=.136*(1-rad)+.061*sin(a*3+time)*rad;
+   const [x,y]=point(r,a,z),[mx,my]=point(r*.58,a-.48+.14*sin(time+i),z+.055);
+   stems.moveTo(cx,cy);stems.quadraticCurveTo(mx,my,x,y);
+   const size=.006+.004*rad+.003*air;
+   pollen.moveTo(x+size*cos(a),y+size*sin(a));pollen.ellipse(x,y,size,size*.53,a,0,tau);
+   if(i%2)glow(x,y,.047,gold,.52+.27*snap)
+ }
+ trace(stems,p[3],pen*1.07,.68);
+ fill(pollen,gold,.94);
+ glow(cx,cy,.206,p[3],.73+.52*kick);
+ glow(cx,cy,.093,gold,.62+.27*air);
+ dot(cx,cy,.015+.007*kick,gold,.96)
+}
+
+// The flock circulates through a travelling bend. Each bird holds a place in
+// the turning cross-section of the current, banking as its flight path bends.
+function drawStarling(p){
+ const {variant,axis,drift,bass,drums,lead,pads,pitch}=timbre;
+ const clock=t+.31*shape.clock,pulse=max(voices.kick,drums),body=max(voices.body,bass);
+ const song=max(voices.song,lead),air=max(voices.air,voices.snap);
+ const climb=((pitch-.5)*lead+(voices.pitch-.5)*voices.song)/(1+min(lead,voices.song));
+ const portrait=clamp((h/w-.78)*2.2),roll=-PI*.5*portrait-.105+.13*lens.x+.17*(axis-.5)+.09*sin(clock*.24);
+ const dx=cos(roll),dy=sin(roll),span=max(w,h)/R*.52;
+ const bend=3.28+1.28*(variant-.5)+.31*motion.curl;
+ const lift=.382+.065*body+.043*sin(.37*clock),phase=.213*clock+.72*sin(.26*clock)+.53*lens.y+1.45*(drift-.5);
+ const tide=.101*t+.043*shape.clock,depth=.195+.04*lens.push;
+ const spread=min(.40,.155+.082*pads+.075*body+.115*feel.drop+.039*pulse);
+ const sweep=.073+.105*variant,tones=[p[1],p[2],p[5],p[0],p[3],p[4]];
+ const ivory='#fff4db',pen=(1+.49*motion.width)/R;
+ let flock=drawStarling.flock;
+ if(!flock){
+   let key=819717;
+   const rand=()=>((key=Math.imul(key,1664525)+1013904223>>>0)/4294967296);
+   flock=drawStarling.flock=Array.from({length:340},(_,i)=>({
+     offset:2*((.618033989*i+.34)%1),angle:rand()*tau,radius:.24+1.7*rand()**1.9,
+     wing:rand()*tau,rate:5.6+2*rand(),size:.64+.72*rand(),warm:rand()<.32
+   }))
+ }
+ // The projected tangent gives each bird a local axis. A bass hit opens
+ // the braid, melodic pitch lifts its crest and snare attacks flash the folds.
+ let x,y,z,angle;
+ function position(u,lane,r,orient=false){
+   const a=bend*u+phase,sa=sin(a),ca=cos(a),b=a*2+.38*clock;
+   const bank=lane+4.42*u-.54*clock+.39*song;
+   const radius=r*spread*(.69+.27*sin(6*u+.8*clock)+.17*ca);
+   const side=radius*cos(bank),rear=radius*sin(bank);
+   const depthWave=.84*ca+.16*sin(b);
+   z=depthWave+2.4*rear/(1+.68*Math.abs(rear));
+   const view=1/(1-depth*z);
+   const px=span*u+sweep*sin(b)+.09*lens.x*depthWave;
+   const py=lift*sa+.084*cos(b)-.13*climb*(1+ca)+side+.067*lens.y*z;
+   x=px*view;y=py*view;
+   if(!orient)return;
+   const dz=-.84*sa+.32*cos(b);
+   const tx=span/bend+2*sweep*cos(b)+px*depth*view*dz;
+   const ty=lift*ca-.168*sin(b)+py*depth*view*dz;
+   angle=Math.atan2(ty,max(.074,tx))
+ }
+ for(let i=0;i<3;i++){
+   position([0,-.47,.47][i],0,0);
+   anchorWorld(7,i,x*dx-y*dy,x*dy+y*dx)
+ }
+ ctx.save();ctx.rotate(roll);
+ for(let k=0;k<9;k++){
+   position((k-4)*.215,0,0);
+   glow(x,y,.45+.16*song,k%4===2?p[5]:p[0],(.081+.042*z)*(1+.35*pads))
+ }
+ // Slipstreams, gently staggered so the flock never traces a single line.
+ const threads=[14,10,7][detail],steps=[80,63,48][detail];
+ for(let k=0;k<threads;k++){
+   const path=new Path2D(),q=k*2.39996,rad=.32+1.46*((k*.618)%1);
+   for(let s=0;s<=steps;s++){
+     const u=2.24*s/steps-1.12;
+     position(u,q,rad);
+     if(s)path.lineTo(x,y);else path.moveTo(x,y)
+   }
+   const c=tones[k%6],a=.095+.062*cos(q+clock)+.05*song;
+   trace(path,c,.89*pen,a*1.67);
+   if(k%3===0)trace(path,c,.019,a*.58)
+ }
+ function fill(path,col,light){
+   ctx.fillStyle=col;ctx.globalAlpha=clamp(inkLight*light);ctx.fill(path)
+ }
+ const count=[340,244,156][detail],leaders=[12,10,8][detail],near=[109,85,65][detail];
+ for(let i=count-1;i>=0;i--){
+   const bird=flock[i],u=(bird.offset+tide)%2-1;
+   const fade=clamp((1-Math.abs(u))*5.4);
+   const front=i<near,leader=i<leaders;
+   position(u,bird.angle,bird.radius*(leader?1.26:1),true);
+   const gleam=.5+.5*cos(8*u-2.9*clock+.54*bird.angle);
+   const flap=clock*bird.rate+bird.wing+u*5-.45*gleam*air;
+   const beat=sin(flap),fold=cos(flap-.56);
+   const size=(leader?.068:front?.029:.013)*bird.size*(1+.31*z)*(1+.064*body+.06*pulse);
+   const brightness=(leader?.91:front?.72:.47)*fade*(.73+.20*z+.24*gleam+.48*gleam*air+.20*song);
+   const gold=bird.warm||i===0,color=gold?p[4]:p[2],shadow=gold?p[3]:i%3?p[1]:p[5];
+   const a=angle+.12*sin(bird.angle+.65*clock)+.061*beat;
+   if(!front){
+     // A single folded silhouette is enough for the distant birds.
+     const c=cos(a)*size,s=sin(a)*size,open=.82+.21*fold,lift=.54*beat;
+     const form=new Path2D();
+     form.moveTo(x-.53*c-(lift-open)*s,y-.53*s+(lift-open)*c);
+     form.lineTo(x+.36*c,y+.36*s);
+     form.lineTo(x-.33*c-(lift+open)*s,y-.33*s+(lift+open)*c);
+     form.lineTo(x-.21*c,y-.21*s);form.closePath();
+     fill(form,i%2?color:shadow,brightness);
+     continue
+   }
+   if(leader){
+     glow(x,y,size*2.3,shadow,brightness*(.19+.24*gleam+.09*pulse));
+     const homeX=x,homeY=y;
+     const trail=new Path2D();trail.moveTo(x,y);
+     for(let n=1;n<=12;n++){
+       position(u-.009*n,bird.angle,bird.radius*1.26);
+       trail.lineTo(x,y)
+     }
+     trace(trail,shadow,pen*.82,.37*brightness);
+     x=homeX;y=homeY
+   }
+   ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.scale(size,size);
+   const twist=.6*sin(4.5*u-.86*clock+bird.angle*.6)+.24*lens.y;
+   const sweepBack=-.27-.24*fold-.12*body;
+   for(let side=-1;side<=1;side+=2){
+     const arm=side*(.53+.22*twist*side)+.21*beat;
+     const tip=arm+side*(.51+.12*fold)+.33*sin(flap-.67);
+     const wing=new Path2D();
+     wing.moveTo(-.31,0);wing.lineTo(.26,0);wing.lineTo(.16,arm);
+     wing.lineTo(sweepBack,tip);wing.lineTo(-.19,.63*arm);wing.closePath();
+     const shine=side<0?.57+.2*beat:.50-.15*beat;
+     fill(wing,side<0?color:shadow,brightness*shine);
+     if(leader){
+       const ridge=new Path2D();
+       ridge.moveTo(.26,0);ridge.lineTo(.16,arm);ridge.lineTo(sweepBack,tip);ridge.closePath();
+       fill(ridge,side<0?ivory:color,brightness*(.28+.18*fold));
+       trace(ridge,ivory,pen*.67/size,brightness*.56);
+       const facet=new Path2D();
+       facet.moveTo(-.31,0);facet.lineTo(.16,arm);facet.lineTo(-.19,.63*arm);facet.closePath();
+       fill(facet,shadow,brightness*.49)
+     }
+   }
+   const keel=new Path2D();
+   keel.moveTo(.63,-.045);keel.lineTo(.18,.13);keel.lineTo(-.34,.06);
+   keel.lineTo(-.73,.18);keel.lineTo(-.59,0);keel.lineTo(-.8,-.19);
+   keel.lineTo(-.26,-.07);keel.lineTo(.36,-.14);keel.closePath();
+   fill(keel,ivory,brightness*.94);
+   ctx.restore()
+ }
+ ctx.restore()
+}
+
+// An annular eclipse above a sea of dunes. Depth changes both the speed
+// of each ridge and the lift of its contour lines in the foreground.
+function drawMirage(p,coverage=1){
+ const {axis,drift,variant,lead,bass,pitch,pads,drums}=timbre;
+ const time=t*.67+shape.clock*.21,body=max(bass,voices.body),pulse=max(drums,voices.kick);
+ const sustain=max(lead,voices.song),treble=max(voices.air,voices.snap);
+ const tall=clamp((h/w-.8)*1.3),wide=max(1.62,w/R*.69),floor=max(1.2,h/R*.64);
+ const pen=(.95+.41*motion.width)/R;
+ const sx=.22*sin(.24*time)+.26*(axis-.5)-.13*lens.x;
+ const sy=-.299-.112*tall-.044*lens.y-.044*sin(.39*time);
+ const r=.244+.034*variant+.032*lens.push+.032*body+.013*sin(.54*time);
+ const horizon=.076+.022*sin(.3*time)+.064*lens.y+.085*tall;
+ const driftX=.13*time+.19*lens.x,wind=1.64*drift+.6*motion.curl;
+ const salt=k=>{const n=sin(14.63*k+48.1)*56112.345;return n-Math.floor(n)};
+ const fill=(path,c,opacity)=>{
+   ctx.globalAlpha=clamp(inkLight*opacity);ctx.fillStyle=c;ctx.fill(path)
+ };
+ const rim=p[4],fire=p[3],shade=p[5],ice=p[1];
+ anchorWorld(8,0,sx,sy);
+ ctx.save();
+ ctx.translate(sx,sy);ctx.scale(1,.6);
+ glow(0,0,1.83,shade,.34+.13*pads);
+ glow(0,(horizon-sy)*1.5,1.37,fire,.54+.21*body);
+ ctx.restore();
+ glow(sx,sy,2.9*r,fire,.78+.16*sustain);
+ glow(sx,sy,1.9*r,rim,.83+.38*pulse);
+ // Pearl-like knots and wisps of the outer corona spiral with the lead.
+ const beam=new Path2D(),flare=new Path2D(),pearls=new Path2D();
+ for(let i=0;i<286-67*detail;i++){
+   const a=i*2.399963+.093*time,b=salt(i),c=cos(a),s=sin(a);
+   const fan=.5+.5*cos(a*2+.41*time+wind);
+   const len=r*(.018+(.18+.51*fan+.17*lead+.23*pulse)*b**4*(.68+.32*sin(i+.93*time)));
+   const foot=r*(1+.009*sin(24*a+time));
+   const reach=foot+len,curl=r*.19*b*b*sin(6*a-.49*time);
+   beam.moveTo(sx+c*foot,sy+s*foot);
+   beam.quadraticCurveTo(sx+c*(foot+.6*len),sy+s*(foot+.6*len),sx+c*reach-s*curl,sy+s*reach+c*curl);
+   if(i%5===0){
+     flare.moveTo(sx+c*r,sy+s*r);
+     flare.lineTo(sx+c*(r+.52*len),sy+s*(r+.52*len))
+   }
+   if(i%4===0){
+     const x=sx+c*foot,y=sy+s*foot;
+     pearls.moveTo(x,y);pearls.lineTo(x+c*.004,y+s*.004)
+   }
+ }
+ trace(beam,fire,.012,.051+.049*body);trace(beam,rim,pen*.67,.16+.12*treble);
+ trace(flare,rim,.009,.17);trace(pearls,rim,1.7*pen,.84);
+ // Grazing light moves along the limb. Leave the center of the disk dark.
+ const angle=-.77+.46*time+.57*axis+.24*(pitch-.5)*sustain;
+ const dx=cos(angle),dy=sin(angle),gx=sx+r*dx,gy=sy+r*dy;
+ const edge=new Path2D();edge.arc(sx,sy,r,0,tau);
+ trace(edge,fire,r*.35,.18);trace(edge,rim,r*.107,.54);trace(edge,rim,2.8*pen,.79);
+ ctx.save();ctx.globalCompositeOperation='source-over';
+ const moon=ctx.createRadialGradient(sx-r*.2*dx,sy-r*.2*dy,r*.46,sx,sy,r);
+ moon.addColorStop(0,'#040518');moon.addColorStop(.91,'#100e24');moon.addColorStop(1,shade);
+ fill(edge,moon,1);
+ ctx.restore();
+ trace(edge,rim,1.15*pen,.92);
+ const hot=new Path2D();hot.arc(sx,sy,r,angle-.52,angle+.52);
+ trace(hot,rim,.014,.49);trace(hot,rim,1.8*pen,1);
+ glow(gx,gy,r*.75,rim,.66+.65*pulse);glow(gx,gy,.049+.022*treble,rim,1);
+ ctx.save();ctx.translate(gx,gy);ctx.scale(1,.036);
+ glow(0,0,.42+.18*lead,fire,.99);glow(0,0,.22,rim,.94);ctx.restore();
+ // Fine, tilted orbits with a distant satellite and a smaller counterweight.
+ const path=new Path2D(),tilt=-.36+.16*sin(time*.17)+.23*lens.x;
+ for(let i=0;i<2;i++){
+   const a=.585+i*.207+.04*variant,b=a*(.65+.12*axis),q=3.48-.18*time+i*2.93;
+   path.moveTo(sx+a*cos(tilt),sy+a*sin(tilt));path.ellipse(sx,sy,a,b,tilt,0,tau);
+   const x=sx+a*cos(q)*cos(tilt)-b*sin(q)*sin(tilt),y=sy+a*cos(q)*sin(tilt)+b*sin(q)*cos(tilt);
+   glow(x,y,i?.036:.085,i?ice:fire,.67);dot(x,y,i?.004:.011,rim,.97)
+ }
+ trace(path,rim,.67*pen,.25);
+ const samples=[128,102,76][detail],layers=[13,11,9][detail];
+ // Read the smoothed spectrum from bass at the horizon to treble nearby.
+ // Two adjacent bins per ridge keep peaks moving continuously between rows.
+ const spectrum=story.previous,binHz=story.binHz,response=clamp(depth*Number($('gain').value));
+ const last=new Float32Array(samples+1),row=new Float32Array(samples+1);
+ const undulate=(u,z)=>{
+   const wave=2.84*u+z*7+time*.29;
+   return .116*sin(wave)+.064*sin(1.73*wave+.25*time+wind+z*5.1)
+       +.025*sin(8.4*u+.47*time-z*9)+.012*sin(12*u-5*z+1.02*time)
+ };
+ for(let i=0;i<layers;i++){
+   const z=i/(layers-1),depth=z*z,near=.32+.8*z;
+   const base=horizon-.012+depth*(.77+.45*tall+.09*lens.push);
+   const ridge=new Path2D();
+   let band=0;
+   if(playing&&binHz&&spectrum.length){
+     const bin=65*pow(128,z)/binHz,n=Math.floor(bin),f=bin-n;
+     const energy=(1-f)*(spectrum[n]||0)+f*(spectrum[n+1]||0);
+     band=clamp(Math.log1p(1200*energy)/3.6)*response
+   }
+   for(let j=0;j<=samples;j++){
+     const x=wide*(2*j/samples-1),u=x*(1.23-.36*z)+driftX*(.24+.71*z);
+     const lift=sin(3*x+wind+.49*time+z*5);
+     const y=base+near*undulate(u,z)-(.103*body+.032*feel.drop)*lift*lift
+       -(.025+.044*pads)*cos(1.6*x+4.2*z+time*.45)+.013*lead*sin(13*x+z*8+time)
+       -.038*band*(.55+.45*cos(4*x+time+5*z));
+     row[j]=y;
+     if(j)ridge.lineTo(x,y);else ridge.moveTo(x,y)
+   }
+   if(i===Math.floor(layers/2)){
+     for(let k=1;k<=2;k++){
+       const j=Math.round(samples*(.5+(k===1?-1:1)*.54/wide*.5));
+       anchorWorld(8,k,wide*(2*j/samples-1),row[j])
+     }
+   }
+   // Paint far to near. Occlusion follows the world fade, including under
+   // gesture scaling, so a silhouette never cuts into a dissolving world.
+   const ground=new Path2D(ridge),bottom=i===layers-1?floor+.5:base+.56;
+   ground.lineTo(wide,bottom);ground.lineTo(-wide,bottom);ground.closePath();
+   const hue=i<2?fire:z<.47?shade:z<.7?p[0]:ice;
+   ctx.save();ctx.globalCompositeOperation='source-over';
+   const shadow=ctx.createLinearGradient(0,base-.07,0,base+.44);
+   shadow.addColorStop(0,'#100e27');shadow.addColorStop(.44,'#06091c');shadow.addColorStop(1,'#020510');
+   fill(ground,shadow,.91*coverage*coverage*coverage);ctx.restore();
+   const haze=ctx.createLinearGradient(0,base-.19,0,base+.23);
+   haze.addColorStop(0,hue+'b0');haze.addColorStop(.47,hue+'3c');haze.addColorStop(1,hue+'00');
+   fill(ground,haze,.61-.21*z);
+   const contour=new Path2D(),steps=(detail===2?3:5)+Math.round(z*3);
+   for(let k=1;k<=steps;k++){
+     const a=k/(steps+1);
+     for(let j=0;j<=samples;j++){
+       const x=wide*(2*j/samples-1);
+       const y=row[j]+a*(.034+.143*z+.023*z*sin(3*x+wind))+(i?.23*a*(last[j]-row[j]):0);
+       if(j)contour.lineTo(x,y);else contour.moveTo(x,y)
+     }
+   }
+   trace(contour,hue,.74*pen,.19+.057*body+.15*band);trace(ridge,hue,.022,.099+.11*band+.079*pulse);
+   trace(ridge,hue,1.37*pen,.77);trace(ridge,z<.48?rim:p[2],.68*pen,.59+.34*treble);
+   last.set(row);
+   // Points of airborne sand peel away from the lit crests.
+   if(mix.stardust)for(let k=0;k<26-7*detail;k++){
+     const key=k+83*i,f=(time*(.12+.15*salt(key))+salt(key+31))%1;
+     const j=Math.floor(samples*salt(key+97)),x=wide*(2*j/samples-1)+.11*f*f;
+     const y=row[j]-.17*f*f*(.75+.74*treble);
+     const light=sin(f*PI)*(.44+.46*treble+.36*salt(key+51));
+     dot(x,y,(.55+1.03*z)*pen,k%4?p[2]:rim,light);
+     if(k%8===0)glow(x,y,.03,rim,.6*light)
+   }
+ }
+}
+
 // Each world uses the same low-latency response and passage memory. Crossfades
 // keep both scenes moving. No images, camera frames or extra canvases are held.
-const worldNames=['Magnetism','Mycelium','Abyss','Cathedral','Aurora','Cosmos'];
-const landscapes=[drawMagnetism,drawMycelium,drawAbyss,drawCathedral,drawAurora,drawCosmos];
 const voyage={at:0,from:0,fade:1,duration:1,age:0,held:false,previous:-1,
    recent:0,seen:1,transition:0,reprise:0,impact:0,theme:-1};
 const inWorld=()=>generative&&visualMode!=='Generative';
@@ -3569,14 +3999,14 @@ function goWorld(index,manual=false){
  const reverse=v.fade<1&&index===v.from;
  const visible=reverse?v.at:v.fade<.5?v.from:v.at;
  v.previous=v.at;v.from=visible;v.at=index;v.age=0;v.recent++;
- if(v.seen===63)v.seen=1<<v.previous;
+ if(v.seen===allWorlds)v.seen=1<<v.previous;
  v.seen|=1<<index;
  v.duration=manual?1.42:(4.7-1.5*memory.contrast-.84*feel.drop)/Math.sqrt(evolution);
  v.fade=still||visible===index?1:reverse?1-v.fade:0;dirty=true;v.transition++;
  reflectWorld()
 }
 function stepWorld(delta=1){
- const i=inWorld()?(voyage.at+delta+6)%6:0;
+ const i=inWorld()?(voyage.at+delta+worldNames.length)%worldNames.length:0;
  if(visualMode==='Journey'){
    goWorld(i,true);direction.transition=null;
    if(activePlan())direction.worldIndex=Math.max(direction.worldIndex,cueAt(activePlan(),scoreClock()))
@@ -3599,12 +4029,13 @@ function pickWorld(){
  const v=voyage,b=memory.breadth,d=memory.density,e=memory.energy,
        c=memory.color,s=memory.texture,k=memory.contrast;
  const scores=[.67*d+.38*b+.3*k,.56*s+.27*d+.43*b,.55*(1-d)+.53*(1-c)+.26*s,
-      .4*e+.52*s+.34*k,.61*c+.36*(1-d)+.34*b,.49*e+.48*b+.35*k];
+      .4*e+.52*s+.34*k,.61*c+.36*(1-d)+.34*b,.49*e+.48*b+.35*k,
+      .62*s+.42*(1-d)+.29*c,.51*d+.44*k+.39*c,.58*b+.39*e+.33*(1-k)];
  let best=-10,next=0;
- for(let i=0;i<6;i++){
+ for(let i=0;i<worldNames.length;i++){
    if(i===v.at)continue;
    const value=scores[i]+.28*sin(2.45*i+v.recent*1.52+7*feel.signature)
-       -(i===v.previous?.7:0)-(v.seen!==63&&(v.seen&(1<<i))?3:0);
+       -(i===v.previous?.7:0)-(v.seen!==allWorlds&&(v.seen&(1<<i))?3:0);
    if(value>best){best=value;next=i}
  }
  return next
@@ -3634,7 +4065,7 @@ function paintWorlds(p){
    ctx.save();
    inkLight=base*a*(1+.62*motion.light)*(weave?1-.64*m*(1-m):1);
    const colors=sceneColors(p,i);
-   landscapes[i](colors);
+   landscapes[i](colors,a);
    lightWorld(i,colors);
    playLights(i,colors);
    ctx.restore()
@@ -6366,7 +6797,7 @@ function freshTake(mood){
  const seed=newSeed();
  return {mood,version:sessions[mood]?18:17,seed,index:0,plan:[currentPreset()],previous:null}
 }
-// Give a piece its own view of the six worlds. The route has an independent
+// Keep the original six-world route in the score for replay compatibility. The route has an independent
 // random stream so art direction can never change a note or a drum fill.
 function route17(s){
  const {mood,seed,index,map}=s;
@@ -7364,7 +7795,7 @@ function cueAt(map,time){
 function prepareCues(map){
  // Give a recurring sound the same setting, color and direction of travel.
  // Keep the brightest panorama in reserve if there is a clear peak.
- const themes=new Map(),uses=[0,0,0,0,0,0],list=map.sections;
+ const themes=new Map(),uses=worldNames.map(()=>0),list=map.sections;
  const peak=list.find(s=>s.impact>=.85);
  for(let i=0;i<list.length;i++){
    const s=list[i],prev=list[i-1],e=s.energy,d=s.density,b=s.bright,k=s.tonal;
@@ -7373,21 +7804,22 @@ function prepareCues(map){
    if(!motif){
      const preference=[.56*d+.32*e+.15*b,.49*k+.4*d+.22*(1-e),
        .63*(1-e)+.29*(1-b)+.26*k,.5*e+.43*k+.26*b,
-       .66*b+.42*(1-d)+.19*k,.61*e+.41*d+.24*b];
+       .66*b+.42*(1-d)+.19*k,.61*e+.41*d+.24*b,
+       .62*k+.47*(1-d)+.22*b,.53*d+.46*b+.33*k,.57*e+.41*(1-b)+.36*(1-k)];
      if(s.kind==='Chorus')preference[3]+=.48;
      if(s.kind==='Build')preference[0]+=.55;
      if(s.kind==='Breakdown')preference[2]+=.48;
      if(s.kind==='Intro'||s.kind==='Outro')preference[4]+=.30;
      if(s.kind==='Verse')preference[1]+=.34;
      let best=-Infinity,world=0;
-     for(let j=0;j<6;j++){
+     for(let j=0;j<preference.length;j++){
        const value=preference[j]-.42*uses[j]-(j===prev?.world?1.3:0)-
         (peak&&j===5&&peak.start>s.start ? .94 : 0);
        if(value>best){world=j;best=value}
      }
      if(peak===s)world=5;
      const phase=(s.theme*.618034+.45*b+.24*k)%1;
-     motif={world,hue:.18+.64*phase,orient:sin(phase*tau),form:[1,0,2,4,3,1][world]};
+     motif={world,hue:.18+.64*phase,orient:sin(phase*tau),form:[1,0,2,4,3,1,0,3,2][world]};
      themes.set(s.theme,motif)
    }
    Object.assign(s,motif);
@@ -7548,6 +7980,36 @@ function scorePlan(dt,node,sens){
  feel.drop=max(feel.drop,d.landing);
  if(nextIn<.7&&impending>.65)feel.drop*=pow(.65,dt*60)
 }
+// Keep the score, shared links and audio exactly as written. In Journey,
+// stage a few inner phrases in the new worlds. Keep the opening, its
+// final section and composed build/drop pairings. Cache only the visual route.
+const visualRoutes=new WeakMap();
+function journeyRoute(score){
+ const {map,index,seed,session}=score;
+ if(visualRoutes.has(map))return visualRoutes.get(map);
+ const route=map.sections.map(c=>c.world);
+ const order=[6,8,7],key=(seed>>>0)+(index??0);
+ const candidates=[];
+ for(let i=1;i<route.length-1;i++){
+   const c=map.sections[i];
+   if(!session&&(c.returning||c.kind==='Drop'||c.kind==='Build'))continue;
+   candidates.push(i)
+ }
+ const n=Math.min(candidates.length,session?order.length:2);
+ if(n){
+   const start=key%candidates.length,chosen=[];
+   for(let j=0;j<n;j++)chosen.push(candidates[(start+Math.floor(j*candidates.length/n))%candidates.length]);
+   chosen.sort((a,b)=>map.sections[a].energy-map.sections[b].energy);
+   // Rotate the subset too, so even a score with only one eligible
+   // phrase can visit each of the three worlds over successive movements.
+   const offset=(key+order.length-1)%order.length;
+   const cast=order.filter((_,i)=>(i+offset)%order.length<n);
+   // Assign Iris, Mirage and Starling in ascending energy order.
+   chosen.forEach((i,j)=>{route[i]=cast[j]})
+ }
+ visualRoutes.set(map,route);
+ return route
+}
 function followMap(){
  const d=direction,v=voyage,map=activePlan();
  if(!map||map.sections.length<2||d.index<0||d.last<0||visualMode!=='Journey'||v.held)return false;
@@ -7564,8 +8026,9 @@ function followMap(){
    const previous=d.worldIndex;
    d.worldIndex=target;d.transition=null;
    const cue=sections[target];
-   if(v.at!==cue.world){
-     goWorld(cue.world);
+   const world=performing()?journeyRoute(performance14.parts[0].score)[target]:cue.world;
+   if(v.at!==world){
+     goWorld(world);
      const following=previous>=0&&target===previous+1&&time<=cue.start+.15;
      let span=following?min((cue.end-cue.start)*.56,(cue.start-sections[target-1].start)*.56,
        (3.65-2.7*cue.impact)/Math.sqrt(evolution)):.9;
@@ -8167,6 +8630,12 @@ let lastFormUI=0,lastMapUI=0,lastMusicUI=0;
 configureHands();
 configureMusic();
 wireMusic();
+// A direct link can open a pinned world with or without a music fragment.
+const initialWorld=window.location?.search&&new URLSearchParams(window.location.search).get('world');
+if(initialWorld){
+ const match=worldNames.find(name=>name.toLowerCase()===initialWorld.toLowerCase());
+ if(match){setVisualMode(match);voyage.fade=1}
+}
 
 function loop(ms){
  requestAnimationFrame(loop);

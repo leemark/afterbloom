@@ -2,11 +2,19 @@
 
 **[Play Afterbloom](https://leemark.github.io/afterbloom/)** · [User guide](docs/user-guide.md) · [Developer guide](docs/developer-guide.md) · [Music engine](docs/music-engine.md) · [Roadmap](ROADMAP.md)
 
-Afterbloom is a browser instrument and audio visualizer. It composes music, remixes recordings, listens to a microphone, or plays a file from your device. Six animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
+Afterbloom is a browser instrument and audio visualizer. It composes music, remixes recordings, listens to a microphone, or plays a file from your device. Nine animated worlds respond to the sound. You can also shape the light with your hands using an optional webcam.
+
+## Try the new worlds
+
+Choose a pairing and press **Play music**. The world stays selected until you choose **Journey**. Press **W** for the next world or **Shift + W** to go back.
+
+- [Iris with Hush](https://leemark.github.io/afterbloom/?world=Iris#music=18-Hush-7-1) opens layers of translucent petals with each swell.
+- [Starling with Grove](https://leemark.github.io/afterbloom/?world=Starling#music=18-Grove-7-1) sends a flock of folded birds banking through the percussion.
+- [Mirage with Velvet](https://leemark.github.io/afterbloom/?world=Mirage#music=18-Velvet-6-1) traces the spectrum across drifting dunes under an eclipse.
 
 ## Hear the difference
 
-Try headphones and leave **Journey** on. These pieces each take a different route through the six worlds. Press **H** to hide the controls.
+Try headphones and leave **Journey** on. These pieces each take a different route through the worlds. Press **H** to hide the controls.
 
 - [Tide](https://leemark.github.io/afterbloom/#music=17-Tide-27-1) opens underwater. Listen for the slow swells behind the plucked notes.
 - [Ember](https://leemark.github.io/afterbloom/#music=17-Ember-5-1) opens in Mycelium. Follow the metallic replies to the melody and the fans of light at the ends of the branches.
@@ -14,7 +22,7 @@ Try headphones and leave **Journey** on. These pieces each take a different rout
 
 ## Explore the four recorded moods
 
-Press **S** and choose a mood from the second row. Try [Grove](https://leemark.github.io/afterbloom/#music=18-Grove-7-1) for kalimba and hand drums, [Hush](https://leemark.github.io/afterbloom/#music=18-Hush-7-1) for beatless swells, [Velvet](https://leemark.github.io/afterbloom/#music=18-Velvet-6-1) for a late-night electric piano groove or [Lumen](https://leemark.github.io/afterbloom/#music=18-Lumen-7-1) for bright arpeggios. Each mood colors all six worlds when **Follow musical structure** is on.
+Press **S** and choose a mood from the second row. Try [Grove](https://leemark.github.io/afterbloom/#music=18-Grove-7-1) for kalimba and hand drums, [Hush](https://leemark.github.io/afterbloom/#music=18-Hush-7-1) for beatless swells, [Velvet](https://leemark.github.io/afterbloom/#music=18-Velvet-6-1) for a late-night electric piano groove or [Lumen](https://leemark.github.io/afterbloom/#music=18-Lumen-7-1) for bright arpeggios. Each mood colors all nine worlds when **Follow musical structure** is on.
 
 Each has two original stereo recordings from Sound. Afterbloom chooses passages from one take per movement and remixes them locally. **Keep this clip** carries a favorite passage into **New mix**. Use **Export WAV** to save the stereo movement. Signal, Tide and Ember still offer editable notes, stems and MIDI.
 
@@ -25,7 +33,7 @@ Open the [Signal Prelude](https://leemark.github.io/afterbloom/#music=17-Signal-
 | Time | What to listen and look for |
 | --- | --- |
 | 0:00 | The theme begins in E♭ Dorian in Magnetism. |
-| 0:12 | A felt piano takes over as the scene moves into Abyss. |
+| 0:12 | A felt piano takes over as the petals of Iris unfold. |
 | 0:48 | A plucked sound cuts through the build in Cosmos. |
 | 1:00 | The beat lands in Aurora. |
 | 1:12 | The opening melody returns over different chords in Magnetism. |

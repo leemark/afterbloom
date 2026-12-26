@@ -62,5 +62,5 @@ for (const mood of Object.keys(sessions)) {
     assert.equal(scoreFor({...next,seed:seed+1,index:0}).map.sections[0].title,score.map.sections[4].title)
   }
   assert(mixes.size>60 && scenes.size===6)
-  console.log(mood,mixes.size,'distinct edits, all six worlds, pinned passages and links OK')
+  console.log(mood,mixes.size,'distinct edits, six base worlds, pinned passages and links OK')
 }
